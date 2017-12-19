@@ -45,12 +45,16 @@
 #endif
 #include <stdlib.h>
 #include <ctype.h>
+#ifndef __GNUC__
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/utime.h>
+#endif
 #include <string.h>
 
+#ifndef __GNUC__
 #include <dos.h>
+#endif
 #define SYS_MAXPATH   260
 #include "portab.h"
 #include "algnbyte.h"
@@ -71,6 +75,30 @@
  */
 extern int VA_CDECL printf(CONST char FAR * fmt, ...);
 extern int VA_CDECL sprintf(char FAR * buff, CONST char FAR * fmt, ...);
+
+#ifdef __GNUC__
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <errno.h>
+#define O_BINARY 0
+#define stricmp strcasecmp
+#define memicmp strncasecmp
+union REGS {
+  struct {
+    unsigned char al, ah, bl, bh, cl, ch, dl, dh;
+  } h;
+  struct {
+    unsigned short ax, bx, cx, dx, si, di, cflag;
+  } x;
+};
+struct SREGS {
+  unsigned short ds, es;
+};
+struct _diskfree_t {
+  unsigned short avail_clusters, sectors_per_cluster, bytes_per_sector;
+};
+#endif
 
 int stat(const char *file_name, struct stat *statbuf);
 #endif

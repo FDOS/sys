@@ -37,7 +37,7 @@ int generic_block_ioctl(unsigned drive, unsigned cx, unsigned char *par);
 #pragma aux reset_drive "*_" = \
       "push ds" \
       "inc dx" \
-      "mov ah, 0xd" \ 
+      "mov ah, 0xd" \
       "int 0x21" \
       "mov ah,0x32" \
       "int 0x21" \
