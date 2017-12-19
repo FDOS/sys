@@ -98,6 +98,15 @@ struct SREGS {
 struct _diskfree_t {
   unsigned short avail_clusters, sectors_per_cluster, bytes_per_sector;
 };
+
+int int86(int ivec, union REGS *in, union REGS *out);
+int intdos(union REGS *in, union REGS *out);
+int intdosx(union REGS *in, union REGS *out, struct SREGS *s);
+unsigned _dos_allocmem(unsigned size, unsigned *seg);
+unsigned _dos_freemem(unsigned seg);
+unsigned int _dos_getdiskfree(unsigned int drive,
+                              struct diskfree_t *diskspace);
+long filelength(int fhandle);
 #endif
 
 int stat(const char *file_name, struct stat *statbuf);
