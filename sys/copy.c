@@ -34,7 +34,9 @@
 #include <dir.h>
 #include <mem.h>
 #else
+#ifndef __GNUC__
 #include <memory.h>
+#endif
 #endif
 
 #define COPY_SIZE       0x4000
@@ -312,7 +314,7 @@ BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename)
  #else /* read in whole file, then write out whole file */
   {
     ULONG filesize;
-    BYTE far *buffer, far *bufptr;
+    BYTE far *buffer; BYTE far *bufptr;
     UWORD offs;
     unsigned chunk_size;
     
