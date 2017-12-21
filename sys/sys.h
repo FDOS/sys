@@ -105,7 +105,7 @@ int intdosx(union REGS *in, union REGS *out, struct SREGS *s);
 unsigned _dos_allocmem(unsigned size, unsigned *seg);
 unsigned _dos_freemem(unsigned seg);
 unsigned int _dos_getdiskfree(unsigned int drive,
-                              struct diskfree_t *diskspace);
+                              struct _diskfree_t *diskspace);
 long filelength(int fhandle);
 #endif
 
