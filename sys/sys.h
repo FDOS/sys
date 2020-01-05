@@ -190,7 +190,7 @@ void putBS(SYSOptions *opts);
 void dumpBS(SYSOptions *opts);
 
 /* copies file (path+filename specified by srcFile) to drive:\filename */
-BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename);
+BOOL copy(SYSOptions *opts, const BYTE *source, COUNT drive, const BYTE * filename);
 
 /* adds basic entry to boot manager configuration file */
 BOOL writeBootLoaderEntry(SYSOptions *opts);

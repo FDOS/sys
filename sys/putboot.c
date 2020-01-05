@@ -493,7 +493,8 @@ void get_new_bs(SYSOptions *opts, UBYTE newboot[])
   register FileSystem fs = opts->fs;
   if (fs == FAT32)
   {
-    printf("FAT type: FAT32\n");
+	if (opts->verbose)
+		printf("FAT type: FAT32\n");
 
 #ifdef WITHFAT32                /* copy one of the FAT32 boot sectors */
     if (!opts->kernel.stdbs)    /* MS/PC DOS compatible BS requested */
@@ -516,7 +517,8 @@ void get_new_bs(SYSOptions *opts, UBYTE newboot[])
   }
   else
   { /* copy the FAT12/16 CHS+LBA boot sector */
-    printf("FAT type: FAT1%c\n", fs + '0' - 10);
+	if (opts->verbose)
+		printf("FAT type: FAT1%c\n", fs + '0' - 10);
 
     if (opts->kernel.stdbs)
     {

@@ -254,7 +254,7 @@ BYTE copybuffer[COPY_SIZE];
 
 
 /* copies file (path+filename specified by srcFile) to drive:\filename */
-BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename)
+BOOL copy(SYSOptions *opts, const BYTE *source, COUNT drive, const BYTE * filename)
 {
   static BYTE src[SYS_MAXPATH];
   static BYTE dest[SYS_MAXPATH];
@@ -263,14 +263,16 @@ BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename)
   ULONG copied = 0;
   filetime_t filetime;
 
-  printf("Copying %s...\n", source);
+  if (opts->verbose)
+	printf("Copying %s...\n", source);
 
   truename(src, source);
   sprintf(dest, "%c:\\%s", 'A' + drive, filename);
   if (stricmp(src, dest) == 0)
   {
-    printf("%s: source and destination are identical: skipping \"%s\"\n",
-           pgm, source);
+	if (opts->verbose)
+		printf("%s: source and destination are identical: skipping \"%s\"\n",
+			   pgm, source);
     return TRUE;
   }
 
@@ -314,7 +316,7 @@ BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename)
  #else /* read in whole file, then write out whole file */
   {
     ULONG filesize;
-    BYTE far *buffer; BYTE far *bufptr;
+    BYTE far *buffer, far *bufptr;
     UWORD offs;
     unsigned chunk_size;
     
@@ -382,8 +384,8 @@ BOOL copy(const BYTE *source, COUNT drive, const BYTE * filename)
   /* close input file, usually same drive as next action will access */
   close(fdin);
 
-
-  printf("%lu Bytes transferred\n", copied);
+  if (opts->verbose)
+	printf("%lu Bytes transferred\n", copied);
 
   return TRUE;
 } /* copy */

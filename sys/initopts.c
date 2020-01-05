@@ -598,7 +598,8 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   OEM_FD;
 #endif
 
-  printf(msgDOS[opts->flavor]);
+  if (opts->verbose)
+    printf(msgDOS[opts->flavor]);
 
   /* set compatibility settings not explicitly set */
   if (!opts->kernel.kernel) opts->kernel.kernel = bootFiles[opts->flavor].kernel;
