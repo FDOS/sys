@@ -36,8 +36,6 @@ int main(int argc, char **argv)
   SYSOptions opts;            /* boot options and other flags */
   BYTE srcFile[SYS_MAXPATH];  /* full path+name of [kernel] file [to copy] */
 
-  printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
-
 #ifdef FDCONFIG
   if (argc > 1 && memicmp(argv[1], "CONFIG", 6) == 0)
   {
@@ -47,15 +45,20 @@ int main(int argc, char **argv)
 
   initOptions(argc, argv, &opts);
 
-  printf("Processing boot sector...\n");
+  if (opts.verbose)
+    printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
+
+  if (opts.verbose)
+	printf("Processing boot sector...\n");
   put_boot(&opts);
 
   if (opts.copyKernel)
   {
-    printf("Now copying system files...\n");
+	if (opts.verbose)
+		printf("Now copying system files...\n");
 
     sprintf(srcFile, "%s%s", opts.srcDrive, (opts.fnKernel)?opts.fnKernel:opts.kernel.kernel);
-    if (!copy(srcFile, opts.dstDrive, opts.kernel.kernel))
+    if (!copy(&opts, srcFile, opts.dstDrive, opts.kernel.kernel))
     {
       printf("%s: cannot copy \"%s\"\n", pgm, srcFile);
       exit(1);
@@ -64,7 +67,7 @@ int main(int argc, char **argv)
     if (opts.kernel.dos)
     {
       sprintf(srcFile, "%s%s", opts.srcDrive, opts.kernel.dos);
-      if (!copy(srcFile, opts.dstDrive, opts.kernel.dos) && opts.kernel.minsize)
+      if (!copy(&opts, srcFile, opts.dstDrive, opts.kernel.dos) && opts.kernel.minsize)
       {
         printf("%s: cannot copy \"%s\"\n", pgm, srcFile);
         exit(1);
@@ -74,10 +77,11 @@ int main(int argc, char **argv)
 
   if (opts.copyShell)
   {
-    printf("Copying shell (command interpreter)...\n");
+	if (opts.verbose)
+		printf("Copying shell (command interpreter)...\n");
   
     /* full source path+name including possible use of COMSPEC determined during initOptions processing */
-    if (!copy(opts.fnCmd, opts.dstDrive, "COMMAND.COM"))
+    if (!copy(&opts, opts.fnCmd, opts.dstDrive, "COMMAND.COM"))
     {
       printf("\n%s: failed to copy command interpreter (shell) file %s\n", pgm, opts.fnCmd);
       exit(1);
@@ -92,6 +96,8 @@ int main(int argc, char **argv)
   }
 #endif
 
-  printf("\nSystem transferred.\n");
+  if (opts.verbose)
+	printf("\n");
+  printf("System transferred.\n\n");
   return 0;
 }
