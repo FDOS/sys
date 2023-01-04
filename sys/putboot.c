@@ -528,7 +528,7 @@ void get_new_bs(SYSOptions *opts, UBYTE newboot[])
       /* !!! if boot sector changes then update these locations !!! */
       {
           unsigned offset;
-          offset = (fs == FAT16) ? 0x175 : 0x178;
+          offset = (fs == FAT16) ? 0x178 : 0x17B;
           
           if ( (newboot[offset]==0x84) && (newboot[offset+1]==0xD2) ) /* test dl,dl */
           {
