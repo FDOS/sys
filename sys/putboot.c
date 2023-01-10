@@ -416,6 +416,8 @@ void correct_bpb(FileSystem fs, unsigned drive, struct bootsectortype *oldboot, 
 }
 
 
+unsigned smallfat32;
+
 /* reads in current (old) boot sector, determine filesystem, and update CHS portion of BPB */
 FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
 {
@@ -470,13 +472,25 @@ FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
 
     dataSectors = totalSectors - opts->rootSector - opts->rootDirSectors;
     clusters = dataSectors / (((bs->bsSecPerClust - 1) & 0xFF) + 1);
- 
-    if (clusters < FAT_MAGIC)        /* < 4085 */
-      fs = FAT12;
-    else if (clusters < FAT_MAGIC16) /* < 65525 */
-      fs = FAT16;
-    else
-      fs = FAT32;      
+
+    if (bs->bsFATsecs == 0) {
+      if (clusters >= 0xFFFfff5) {     /* FAT32 has 28 significant bits */
+        printf("Too many clusters (%lXh) for FAT32 file system!\n", clusters);
+        exit(1);
+      }
+      fs = FAT32;
+      if (clusters < FAT_MAGIC16)
+        smallfat32 = 1;
+    } else {
+      if (clusters < FAT_MAGIC)        /* < 4085 */
+        fs = FAT12;
+      else if (clusters < FAT_MAGIC16) /* < 65525 */
+        fs = FAT16;
+      else {
+        printf("Too many clusters (%lXh) for non-FAT32 file system!\n", clusters);
+        exit(1);
+      }
+    }
   }
 
   correct_bpb(fs, opts->dstDrive, bs, opts->verbose);
@@ -494,7 +508,7 @@ void get_new_bs(SYSOptions *opts, UBYTE newboot[])
   if (fs == FAT32)
   {
 	if (opts->verbose)
-		printf("FAT type: FAT32\n");
+		printf("FAT type: FAT32%s\n", smallfat32 ? " (small)" : "");
 
 #ifdef WITHFAT32                /* copy one of the FAT32 boot sectors */
     if (!opts->kernel.stdbs)    /* MS/PC DOS compatible BS requested */
