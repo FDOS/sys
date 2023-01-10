@@ -469,7 +469,7 @@ FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
     opts->rootSector = bs->bsResSectors + (bs->bsFATs * fatSize);
 
     dataSectors = totalSectors - opts->rootSector - opts->rootDirSectors;
-    clusters = dataSectors / bs->bsSecPerClust;
+    clusters = dataSectors / (((bs->bsSecPerClust - 1) & 0xFF) + 1);
  
     if (clusters < FAT_MAGIC)        /* < 4085 */
       fs = FAT12;
