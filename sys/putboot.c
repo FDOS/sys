@@ -625,12 +625,12 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
     if (opts->kernel.stdbs)
     {
       /* magic offset: loadsegoff_60 */
-      int defaultload = ((int *)newboot)[0x78/sizeof(int)];
+      int defaultload = *(int *)(&newboot[0x78]);
       if (defaultload != 0x60 && defaultload != 0x70) {
         printf("%s: Internal error: FAT32 load seg unexpected content\n", pgm);
         exit(1);
       }
-      ((int *)newboot)[0x78/sizeof(int)] = opts->kernel.loadaddr;
+      *(int *)(&newboot[0x78]) = opts->kernel.loadaddr;
       bsBiosMovOff = 0x82;	/* magic offset: mov byte [bp + 40h], dl */
     }
     else /* compatible bs */
