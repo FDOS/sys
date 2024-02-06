@@ -14,10 +14,10 @@ fat12.bin:	boot.asm magic.mac $(DEPENDS)
 fat16.bin:	boot.asm magic.mac $(DEPENDS)
 		$(NASM) -DISFAT16 $(NASMBOOTFLAGS) boot.asm -l$*.lst -o$*.bin
 
-fat32chs.bin:	boot32.asm $(DEPENDS)
+fat32chs.bin:	boot32.asm magic.mac $(DEPENDS)
 		$(NASM) $(NASMBOOTFLAGS) boot32.asm -l$*.lst -o$*.bin
 
-fat32lba.bin:	boot32lb.asm $(DEPENDS)
+fat32lba.bin:	boot32lb.asm magic.mac $(DEPENDS)
 		$(NASM) $(NASMBOOTFLAGS) boot32lb.asm -l$*.lst -o$*.bin
 
 oemfat12.bin:	oemboot.asm $(DEPENDS)
