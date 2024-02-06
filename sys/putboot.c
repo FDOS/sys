@@ -688,8 +688,8 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
       /* this however changes the offset jumped to default 0x70:0       */
       if (opts->fs == FAT12) {
         /* magic offset: jmp LOADSEG:xxxxh */
-        defaultload = ((short *)newboot)[0x11c/sizeof(short)];
-        ((short *)newboot)[0x11c/sizeof(short)] = opts->kernel.loadaddr;
+        defaultload = ((short *)newboot)[0x11A/sizeof(short)];
+        ((short *)newboot)[0x11A/sizeof(short)] = opts->kernel.loadaddr;
       } else {
         /* magic offset: jmp LOADSEG:xxxxh */
         defaultload = ((short *)newboot)[0x119/sizeof(short)];
