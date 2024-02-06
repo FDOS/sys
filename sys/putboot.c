@@ -725,6 +725,7 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
                                          digit(4 or 5) dot digit */
 
   /* set filename of kernel (file) to load */
+  /* magic offset: (first) kernel filename */
   setFilename(&newboot[0x1f1], opts->kernel.kernel);
 
   if (opts->verbose)
