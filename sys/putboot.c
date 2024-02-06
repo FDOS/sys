@@ -692,8 +692,8 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
         ((short *)newboot)[0x11A/sizeof(short)] = opts->kernel.loadaddr;
       } else {
         /* magic offset: jmp LOADSEG:xxxxh */
-        defaultload = ((short *)newboot)[0x119/sizeof(short)];
-        ((short *)newboot)[0x119/sizeof(short)] = opts->kernel.loadaddr;
+        defaultload = ((short *)newboot)[0x118/sizeof(short)];
+        ((short *)newboot)[0x118/sizeof(short)] = opts->kernel.loadaddr;
       }
       if (defaultload != 0x0 && defaultload != 0x200) {
         printf("%s: Internal error: OEM FAT1%c load ofs unexpected content\n",
