@@ -20,10 +20,10 @@ fat32chs.bin:	boot32.asm magic.mac $(DEPENDS)
 fat32lba.bin:	boot32lb.asm magic.mac $(DEPENDS)
 		$(NASM) $(NASMBOOTFLAGS) boot32lb.asm -l$*.lst -o$*.bin
 
-oemfat12.bin:	oemboot.asm $(DEPENDS)
+oemfat12.bin:	oemboot.asm magic.mac $(DEPENDS)
 		$(NASM) -DISFAT12 $(NASMBOOTFLAGS) oemboot.asm -l$*.lst -o$*.bin
 
-oemfat16.bin:	oemboot.asm $(DEPENDS)
+oemfat16.bin:	oemboot.asm magic.mac $(DEPENDS)
 		$(NASM) -DISFAT16 $(NASMBOOTFLAGS) oemboot.asm -l$*.lst -o$*.bin
 
 ntfs.bin:	ntfs.asm $(DEPENDS)
