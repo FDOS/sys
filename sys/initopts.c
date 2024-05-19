@@ -35,16 +35,15 @@ DOSBootFiles bootFiles[] = {
 #ifdef OEM_FILES
 OEM_FILES
 #endif
-#ifndef DRSYS
   /* FreeDOS */   FREEDOS_FILES
-#endif
-  /* DR-DOS  */ { "DRBIO.SYS", "DRDOS.SYS", 0x70/*:0*/, 1, 1 },
-  /* DR-DOS  */ { "IBMBIO.COM", "IBMDOS.COM", 0x70/*:0*/, 1, 1 },
-#ifdef DRSYS
-  /* FreeDOS */   FREEDOS_FILES
-#endif
+  /* DR-DOS  */ { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1 },
+  /* DR-DOS  */ { "EDRPACK.SYS", NULL, 0x60, 1, 0 },
+  /* DR-DOS  */ { "EDRDOS.COM", NULL, 0x60, 1, 0 },
+  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0 },
+  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0 },
 #ifdef WITHOEMCOMPATBS
-  /* PC-DOS  */ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138 },  /* pre v7 DR ??? */
+  /* DR-DOS5+*/ { "IBMBIO.COM", "IBMDOS.COM", 0x70/*:0*/, 1, 1 },
+  /* PC-DOS  */ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138 },
   /* MS-DOS  */ { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240 },
   /* W9x-DOS */ { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0 },
   /* Rx-DOS  */ { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1 },
@@ -71,24 +70,22 @@ OEM_FILES
 #else
 #define MSG_BASE   0
 #endif
-#ifndef DRSYS
 #define OEM_FD     (MSG_BASE+0)  /* standard FreeDOS mode */
-#define OEM_EDR    (MSG_BASE+1)  /* use FreeDOS boot sector, but OEM names */
-#define OEM_DR     (MSG_BASE+2)  /* FD boot sector,(Enhanced) DR-DOS names */
-#else
-#define OEM_FD     (MSG_BASE+2)  /* standard FreeDOS mode */
-#define OEM_EDR    (MSG_BASE+0)  /* use FreeDOS boot sector, but OEM names */
-#define OEM_DR     (MSG_BASE+1)  /* FD boot sector,(Enhanced) DR-DOS names */
-#endif
+#define OEM_EDR    (MSG_BASE+1)  /* DRBIO, DRDOS version of EDR kernel  */
+#define OEM_LEDRPACK (MSG_BASE+2) /* lDOS drload version of EDR kernel */
+#define OEM_LEDR   (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
+#define OEM_LMSPACK (MSG_BASE+4)
+#define OEM_LMS     (MSG_BASE+5)
 #ifdef WITHOEMCOMPATBS
-#define OEM_PC     (MSG_BASE+3)  /* use PC-DOS compatible boot sector and names */ 
-#define OEM_MS     (MSG_BASE+4)  /* use PC-DOS compatible BS with MS names */
-#define OEM_W9x    (MSG_BASE+5)  /* use PC-DOS compatible BS with MS names */
-#define OEM_RX     (MSG_BASE+6)  /* use PC-DOS compatible BS with Rx names */
-#define OEM_DRMK   (MSG_BASE+7)  /* use PC-DOS compatible BS with Dell names */
-#define OEM_META   (MSG_BASE+8)
+#define OEM_DR     (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
+#define OEM_PC     (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
+#define OEM_MS     (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
+#define OEM_W9x    (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
+#define OEM_RX     (MSG_BASE+10)  /* use PC-DOS compatible BS with Rx names */
+#define OEM_DRMK   (MSG_BASE+11)  /* use PC-DOS compatible BS with Dell names */
+#define OEM_META   (MSG_BASE+12)
 #else
-#define OEM_META   (MSG_BASE+3)  /* use FreeDOS boot sector for METAKERN */
+#define OEM_META   (MSG_BASE+6)  /* use FreeDOS boot sector for METAKERN */
 #endif
 #ifdef METAKERN
 #define OEM_FLDR   (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
@@ -106,15 +103,14 @@ CONST char * msgDOS[DOSFLAVORS] = {  /* order should match above items */
 #ifdef OEM_FILES
   "OEM mode\n",  /* only shown if custom kernel files used */
 #endif
-  "\n",  /* In standard FreeDOS/EnhancedDR mode, don't print anything special */
-#ifndef DRSYS
-  "Enhanced DR DOS (OpenDOS Enhancement Project) mode\n",
-#endif
-  "DR DOS (OpenDOS Enhancement Project) mode\n",
-#ifdef DRSYS
-  "\n",  /* FreeDOS mode so don't print anything special */
-#endif
+  "\n",  /* In standard FreeDOS mode, don't print anything special */
+  "Enhanced DR-DOS mode (DRBIO.SYS and DRDOS.SYS)\n",
+  "Enhanced DR-DOS mode (EDRPACK.SYS, lDOS drload)\n",
+  "Enhanced DR-DOS mode (EDRDOS.COM, lDOS iniload)\n",
+  "OSS MS-DOS mode (LMSPACK.SYS, lDOS)\n",
+  "OSS MS-DOS mode (LMSDOS.COM, lDOS iniload)\n"
 #ifdef WITHOEMCOMPATBS
+  "DR-DOS 5+ / OpenDOS / Enhanced DR-DOS (before 2023) mode\n",
   "PC-DOS compatibility mode\n",
   "MS-DOS compatibility mode\n",
   "Win9x DOS compatibility mode\n",
@@ -239,11 +235,19 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
           argp++;  /* point to DR/PC/MS that follows */
           if (memicmp(argp, "AUTO", 4) == 0)
             opts->flavor = OEM_AUTO;
+          else if (memicmp(argp, "LEDRPACK", 8) == 0)
+            opts->flavor = OEM_LEDRPACK;
+          else if (memicmp(argp, "LEDR", 4) == 0)
+            opts->flavor = OEM_LEDR;
           else if (memicmp(argp, "EDR", 3) == 0)
             opts->flavor = OEM_EDR;
+          else if (memicmp(argp, "LMSPACK", 7) == 0)
+            opts->flavor = OEM_LMSPACK;
+          else if (memicmp(argp, "LMS", 3) == 0)
+            opts->flavor = OEM_LMS;
+#ifdef WITHOEMCOMPATBS
           else if (memicmp(argp, "DR", 2) == 0)
             opts->flavor = OEM_DR;
-#ifdef WITHOEMCOMPATBS
           else if (memicmp(argp, "PC", 2) == 0)
             opts->flavor = OEM_PC;
           else if (memicmp(argp, "MS", 2) == 0)
@@ -591,12 +595,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   }
 
   /* if unable to determine DOS, assume FreeDOS */
-  if (opts->flavor == OEM_AUTO) opts->flavor = 
-#ifdef DRSYS
-  OEM_EDR;
-#else
-  OEM_FD;
-#endif
+  if (opts->flavor == OEM_AUTO) opts->flavor = OEM_FD;
 
   if (opts->verbose)
     printf(msgDOS[opts->flavor]);
