@@ -109,7 +109,7 @@ CONST char * msgDOS[DOSFLAVORS] = {  /* order should match above items */
   "Enhanced DR-DOS mode (EDRDOS.COM, lDOS iniload)\n",
   "OSS MS-DOS mode (LMSPACK.SYS, lDOS drload)\n",
   "OSS MS-DOS mode (LMSDOS.COM, lDOS iniload)\n",
-  "Novell DOS 7, Caldera OpenDOS 7.01, Enhanced DR-DOS <=7.01.06 mode\n",
+  "Novell DOS 7, Caldera OpenDOS 7.01, DR-DOS 7.01.01 - 7.01.06 mode\n",
 #ifdef WITHOEMCOMPATBS
   "PC-DOS, DR DOS 5 - Novell DOS 7 mode\n",
   "MS-DOS mode\n",
