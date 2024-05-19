@@ -75,10 +75,14 @@ void showOemHelpAndExit(void)
   printf(
       "Usage: %s [source] drive: [bootsect] [{option}]\n"
       "  /OEM     : indicates boot sector, filenames, and load segment to use\n"
-      "             /OEM:FD   use FreeDOS compatible settings\n"
-      "             /OEM:EDR  use Enhanced DR DOS 7+ compatible settings\n"
-      "             /OEM:DR   use DR DOS 7+ compatible settings\n"
+      "             /OEM:FD       FreeDOS settings\n"
+      "             /OEM:EDR      Enhanced DR DOS (DRBIO.SYS and DRDOS.SYS)\n"
+      "             /OEM:LEDRPACK Enhanced DR DOS (EDRPACK.SYS, lDOS drload)\n"
+      "             /OEM:LEDR     Enhanced DR DOS (EDRDOS.COM, lDOS iniload)\n"
+      "             /OEM:LMSPACK  OSS MS-DOS (LMSPACK.SYS, lDOS)\n"
+      "             /OEM:LMS      OSS MS-DOS (LMSDOS.COM, lDOS iniload)\n"
 #ifdef WITHOEMCOMPATBS
+      "             /OEM:DR   use DR DOS 5+ settings\n"
       "             /OEM:PC   use PC-DOS compatible settings\n"
       "             /OEM:MS   use MS-DOS compatible settings\n"
       "             /OEM:W9x  use MS Win9x DOS compatible settings\n"

@@ -32,11 +32,7 @@
 #include "config.h"
 
 #ifndef SYS_NAME
-#ifndef DRSYS
-#define SYS_NAME "FreeDOS"
-#else
-#define SYS_NAME "Enhanced DR-DOS"
-#endif
+#define SYS_NAME "DOS"
 #endif
 
 
