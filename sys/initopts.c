@@ -41,6 +41,7 @@ OEM_FILES
   /* DR-DOS  */ { "EDRDOS.COM", NULL, 0x60, 1, 0 },
   /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0 },
   /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0 },
+  /* DR-DOS7*/ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x70, 1, 1 },
 #ifdef WITHOEMCOMPATBS
   /* OEM boot sector always loads to segment 0x70 */
   /* DR-DOS5+*/ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 1 },
@@ -77,8 +78,8 @@ OEM_FILES
 #define OEM_LEDR   (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
 #define OEM_LMSPACK (MSG_BASE+4) /* lDOS drload version of MS-DOS kernel */
 #define OEM_LMS     (MSG_BASE+5) /* lDOS iniload version of MS-DOS kernel */
+#define OEM_OPENDOS (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
 #ifdef WITHOEMCOMPATBS
-#define OEM_DR     (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
 #define OEM_PC     (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
 #define OEM_MS     (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
 #define OEM_W9x    (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
@@ -86,7 +87,7 @@ OEM_FILES
 #define OEM_DRMK   (MSG_BASE+11)  /* use PC-DOS compatible BS with Dell names */
 #define OEM_META   (MSG_BASE+12)
 #else
-#define OEM_META   (MSG_BASE+6)  /* use FreeDOS boot sector for METAKERN */
+#define OEM_META   (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
 #endif
 #ifdef METAKERN
 #define OEM_FLDR   (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
@@ -110,12 +111,12 @@ CONST char * msgDOS[DOSFLAVORS] = {  /* order should match above items */
   "Enhanced DR-DOS mode (EDRDOS.COM, lDOS iniload)\n",
   "OSS MS-DOS mode (LMSPACK.SYS, lDOS drload)\n",
   "OSS MS-DOS mode (LMSDOS.COM, lDOS iniload)\n",
+  "Caldera OpenDOS, DR-DOS 7.01+, Enhanced DR-DOS <7.01.07 mode\n",
 #ifdef WITHOEMCOMPATBS
-  "DR-DOS 5+ mode\n",
-  "PC-DOS compatibility mode\n",
-  "MS-DOS compatibility mode\n",
-  "Win9x DOS compatibility mode\n",
-  "RxDOS compatibility mode\n",
+  "PC-DOS <= 6.3, DR DOS 5 - Novell DOS 7 mode\n",
+  "MS-DOS mode\n",
+  "Win9x DOS mode\n",
+  "RxDOS mode\n",
   "Dell Real Mode Kernel (DRMK) mode\n",
 #endif
 #ifdef METAKERN
@@ -246,9 +247,9 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
             opts->flavor = OEM_LMSPACK;
           else if (memicmp(argp, "LMS", 3) == 0)
             opts->flavor = OEM_LMS;
+          else if (memicmp(argp, "OPENDOS", 7) == 0)
+            opts->flavor = OEM_OPENDOS;
 #ifdef WITHOEMCOMPATBS
-          else if (memicmp(argp, "DR", 2) == 0)
-            opts->flavor = OEM_DR;
           else if (memicmp(argp, "PC", 2) == 0)
             opts->flavor = OEM_PC;
           else if (memicmp(argp, "MS", 2) == 0)
