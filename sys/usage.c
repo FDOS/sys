@@ -81,9 +81,10 @@ void showOemHelpAndExit(void)
       "             /OEM:LEDR     Enhanced DR-DOS (EDRDOS.COM, lDOS iniload)\n"
       "             /OEM:LMSPACK  OSS MS-DOS (LMSPACK.SYS, lDOS drload)\n"
       "             /OEM:LMS      OSS MS-DOS (LMSDOS.COM, lDOS iniload)\n"
-      "             /OEM:OPENDOS  Caldera OpenDOS 7.01\n"
+      "             /OEM:OPENDOS  Caldera OpenDOS 7.01 (and Novell DOS 7),\n"
+      "                           Enhanced DR-DOS 7.01.01 - 7.01.06\n"
 #ifdef WITHOEMCOMPATBS
-      "             /OEM:PC       PC-DOS <= 6.3, DR DOS 5 - Novell DOS 7\n"
+      "             /OEM:PC       PC-DOS, DR DOS 5 - Novell DOS 7\n"
       "             /OEM:MS       MS-DOS\n"
       "             /OEM:W9x      MS Win9x DOS\n"
       "             /OEM:Rx   use RxDOS compatible settings\n"
