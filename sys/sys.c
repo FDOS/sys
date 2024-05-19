@@ -45,8 +45,10 @@ int main(int argc, char **argv)
 
   initOptions(argc, argv, &opts);
 
-  if (opts.verbose)
+  if (opts.verbose) {
     printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
+    printf(msgDOS[opts.flavor]);
+  }
 
   if (opts.verbose)
 	printf("Processing boot sector...\n");

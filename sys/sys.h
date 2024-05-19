@@ -139,6 +139,7 @@ typedef struct DOSBootFiles {
   LONG         minsize;  /* smallest dos file can be and be valid, 0=existance optional */
 } DOSBootFiles;
 extern DOSBootFiles bootFiles[];
+extern CONST char * msgDOS[];
 
 typedef struct SYSOptions {
   BYTE srcDrive[SYS_MAXPATH];   /* source drive:[path], root assumed if no path */
