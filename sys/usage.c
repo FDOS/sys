@@ -82,7 +82,7 @@ void showOemHelpAndExit(void)
       "             /OEM:LMSPACK  OSS MS-DOS (LMSPACK.SYS, lDOS drload)\n"
       "             /OEM:LMS      OSS MS-DOS (LMSDOS.COM, lDOS iniload)\n"
       "             /OEM:OPENDOS  Caldera OpenDOS 7.01 (and Novell DOS 7),\n"
-      "                           DR-DOS 7.01.01 - 7.01.06\n"
+      "                           DR-DOS 7.02 - 7.03, 7.01.01 - 7.01.06\n"
 #ifdef WITHOEMCOMPATBS
       "             /OEM:PC       PC-DOS, DR DOS 5 - Novell DOS 7\n"
       "             /OEM:MS       MS-DOS\n"
