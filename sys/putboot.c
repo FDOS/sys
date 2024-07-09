@@ -474,7 +474,7 @@ FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
     clusters = dataSectors / (((bs->bsSecPerClust - 1) & 0xFF) + 1);
 
     if (bs->bsFATsecs == 0) {
-      if (clusters >= 0xFFFfff5) {     /* FAT32 has 28 significant bits */
+      if (clusters >= 0xFFFfff5UL) {     /* FAT32 has 28 significant bits */
         printf("Too many clusters (%lXh) for FAT32 file system!\n", clusters);
         exit(1);
       }
