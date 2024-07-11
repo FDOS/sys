@@ -71,8 +71,8 @@ void truename(char *dest, const char *src);
       "and cx, 1"      \
       "xchg cx, ax"    \
 "quit:"                \
-      modify [bx cx dx]   \
-      value [ax];
+      __modify [__bx __cx __dx]   \
+      __value [__ax];
       
 #pragma aux lseek = \
       "mov ah, 0x42" /* DOS set current file position */ \
@@ -81,9 +81,9 @@ void truename(char *dest, const char *src);
       "mov ax, -1"     \
       "cwd"            \
 "ok:"                  \
-      parm [bx] [cx dx] [al] \
-      modify [ax bx cx dx] \
-      value [dx ax];
+      __parm [__bx] [__cx __dx] [__al] \
+      __modify [__ax __bx __cx __dx] \
+      __value [__dx __ax];
 
 /* return canonical (full) name */
 void truename(char *dest, const char *src);
@@ -92,6 +92,6 @@ void truename(char *dest, const char *src);
       "pop es"          \
       "mov ah,0x60"     \
       "int 0x21"        \
-      parm [di] [si]    \
-      modify [ax di si es];
+      __parm [__di] [__si]    \
+      __modify [__ax __di __si __es];
 #endif
