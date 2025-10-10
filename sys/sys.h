@@ -95,6 +95,7 @@ struct _diskfree_t {
   unsigned short avail_clusters, sectors_per_cluster, bytes_per_sector;
 };
 
+int int86x(int ivec, union REGS *in, union REGS *out, struct SREGS *s);
 int int86(int ivec, union REGS *in, union REGS *out);
 int intdos(union REGS *in, union REGS *out);
 int intdosx(union REGS *in, union REGS *out, struct SREGS *s);
