@@ -43,6 +43,9 @@
 #include <ctype.h>
 #ifndef __GNUC__
 #include <fcntl.h>
+#ifdef _MSC_VER
+#include <sys/types.h>
+#endif
 #include <sys/stat.h>
 #include <sys/utime.h>
 #endif
