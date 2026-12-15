@@ -308,6 +308,7 @@ int write(int fd, const void *buf, unsigned count)
 }
 #endif
 
+/* stat() - only the st_size field is used */
 #if defined(__WATCOMC__) || defined(__GNUC__)
 int stat(const char *file_name, struct stat *statbuf)
 {
@@ -317,6 +318,21 @@ int stat(const char *file_name, struct stat *statbuf)
   statbuf->st_size = (off_t)find_tbuf.size;
   /* statbuf->st_attr = (ULONG)find_tbuf.attrib; */
   return ret;
+}
+#elif defined(__BORLANDC__) && __BORLANDC__ >= 0x452
+int _RTLENTRY stat(const char *file_name, struct stat *statbuf)
+{
+  struct ffblk ff;
+
+  int ret = findfirst(file_name, &ff, FA_HIDDEN | FA_SYSTEM);
+  statbuf->st_size = ff.ff_fsize;
+  return ret;
+}
+
+/* Borland 4.5 argv processing require abort() */
+void _RTLENTRY abort(void)
+{
+  _exit(3);
 }
 #endif
 
