@@ -104,11 +104,6 @@ struct bootsectortype32 {
   char bsFileSystemID[8];
 };
 
-/*
- * globals needed by put_boot & check_space
- */
-//enum {FAT12 = 12, FAT16 = 16, FAT32 = 32} fs;  /* file system type */
-FileSystem fs;
 
 #define SBOFFSET        11
 #define SBSIZE          (sizeof(struct bootsectortype) - SBOFFSET)
@@ -601,7 +596,7 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
 #ifdef WITHFAT32
   struct bootsectortype32 *bs32;
 
-  if (fs == FAT32)
+  if (opts->fs == FAT32)
   {
     bs32 = (struct bootsectortype32 *)newboot;
     /* ensure appears valid, if not then force valid */
