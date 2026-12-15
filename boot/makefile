@@ -6,7 +6,7 @@
 
 ########################################################################
 
-all:		fat12.bin fat16.bin fat32chs.bin fat32lba.bin oemfat12.bin oemfat16.bin ntfs.bin
+all:		fat12.bin fat16.bin fat32chs.bin fat32lba.bin oemfat12.bin oemfat16.bin
 
 fat12.bin:	boot.asm magic.mac $(DEPENDS)
 		$(NASM) -DISFAT12 $(NASMBOOTFLAGS) boot.asm -lfat12.lst -ofat12.bin
