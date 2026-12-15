@@ -620,12 +620,12 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
     if (opts->kernel.stdbs)
     {
       /* magic offset: loadsegoff_60 */
-      int defaultload = *(int *)(&newboot[0x78]);
+      int defaultload = *(UWORD *)(&newboot[0x78]);
       if (defaultload != 0x60 && defaultload != 0x70) {
         printf("%s: Internal error: FAT32 load seg unexpected content\n", pgm);
         exit(1);
       }
-      *(int *)(&newboot[0x78]) = opts->kernel.loadaddr;
+      *(UWORD *)(&newboot[0x78]) = opts->kernel.loadaddr;
       bsBiosMovOff = 0x82;	/* magic offset: mov byte [bp + 40h], dl */
     }
     else /* compatible bs */
@@ -653,7 +653,7 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
 
        the location of the jmp address (patching from
        EA00007000 [jmp 0x0070:0000] to EA00207000 [jmp 0x0070:0200])
-       0x11b: for fat12 oem boot sector
+       0x11A: for fat12 oem boot sector
        0x118: for fat16 oem boot sector
        The standard boot sectors do not have/need this value patched.
 
@@ -666,14 +666,14 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
     if (opts->kernel.stdbs)
     {
       /* magic offset: loadsegoff_60 */
-      int defaultload = ((short *)newboot)[0x5C/sizeof(short)];
+      int defaultload = *(UWORD *)(&newboot[0x5C]);
       if (defaultload != 0x60 && defaultload != 0x70) {
         printf("%s: Internal error: FAT1%c load seg unexpected content\n",
         	pgm, opts->fs == FAT12 ? '2' : '6');
         exit(1);
       }
       /* this sets the segment we load the kernel to, default is 0x60:0 */
-      ((short *)newboot)[0x5c/sizeof(short)] = opts->kernel.loadaddr;
+      *(UWORD *)(&newboot[0x5C]) = opts->kernel.loadaddr;
       bsBiosMovOff = 0x66;	/* magic offset: mov byte [bp + 24h], dl */
     }
     else
@@ -683,12 +683,12 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
       /* this however changes the offset jumped to default 0x70:0       */
       if (opts->fs == FAT12) {
         /* magic offset: jmp LOADSEG:xxxxh */
-        defaultload = ((short *)newboot)[0x11A/sizeof(short)];
-        ((short *)newboot)[0x11A/sizeof(short)] = opts->kernel.loadaddr;
+        defaultload = *(UWORD *)(&newboot[0x11A]);
+        *(UWORD *)(&newboot[0x11A]) = opts->kernel.loadaddr;
       } else {
         /* magic offset: jmp LOADSEG:xxxxh */
-        defaultload = ((short *)newboot)[0x118/sizeof(short)];
-        ((short *)newboot)[0x118/sizeof(short)] = opts->kernel.loadaddr;
+        defaultload = *(UWORD *)(&newboot[0x118]);
+        *(UWORD *)(&newboot[0x118]) = opts->kernel.loadaddr;
       }
       if (defaultload != 0x0 && defaultload != 0x200) {
         printf("%s: Internal error: OEM FAT1%c load ofs unexpected content\n",
