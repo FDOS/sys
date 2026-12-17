@@ -28,7 +28,7 @@
 #ifndef _SYS_H_
 #define _SYS_H_
 
-#define SYS_VERSION "v3.8"
+#define SYS_VERSION "v3.999"  /* pre release of 4.0 */
 #include "config.h"
 
 #ifndef SYS_NAME
@@ -72,8 +72,8 @@
  * #including <stdio.h> to make executable MUCH smaller
  * using [s]printf from prf.c!
  */
-extern int VA_CDECL printf(CONST char FAR * fmt, ...);
-extern int VA_CDECL sprintf(char FAR * buff, CONST char FAR * fmt, ...);
+extern int VA_CDECL printf(CONST char * fmt, ...);
+extern int VA_CDECL sprintf(char * buff, CONST char * fmt, ...);
 
 #ifdef __GNUC__
 #include <fcntl.h>
@@ -81,6 +81,7 @@ extern int VA_CDECL sprintf(char FAR * buff, CONST char FAR * fmt, ...);
 #include <unistd.h>
 #include <errno.h>
 #define O_BINARY 0
+#define O_TEXT 0
 #define stricmp strcasecmp
 #define memicmp strncasecmp
 union REGS {
@@ -106,10 +107,15 @@ unsigned _dos_allocmem(unsigned size, unsigned *seg);
 unsigned _dos_freemem(unsigned seg);
 unsigned int _dos_getdiskfree(unsigned int drive,
                               struct _diskfree_t *diskspace);
+unsigned _dos_getftime(int handle, unsigned *date, unsigned *time);
+unsigned _dos_setftime(int handle, unsigned date, unsigned time);
+unsigned _dos_getfileattr(const char *path, unsigned *attributes);
+unsigned _dos_setfileattr(const char *path, unsigned attributes);
 long filelength(int fhandle);
 #endif
 
 int stat(const char *file_name, struct stat *statbuf);
+void setDTA(UBYTE FAR *dta);  /* in diskio_d.c */
 #endif
 
 

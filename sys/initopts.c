@@ -29,34 +29,33 @@
 #include "sys.h"
 
 
-#define FREEDOS_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
 DOSBootFiles bootFiles[] = {
   /* Note: This order is the order OEM:AUTO uses to determine DOS flavor. */
 #ifdef OEM_FILES
 OEM_FILES
 #endif
-  /* FreeDOS */   FREEDOS_FILES
-  /* EDR-DOS  */ { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1 },
-  /* EDR-DOS  */ { "EDRPACK.SYS", NULL, 0x60, 1, 0 },
-  /* EDR-DOS  */ { "EDRDOS.COM", NULL, 0x60, 1, 0 },
+  /* FreeDOS */    {   "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
+  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1 },
+  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0 },
+  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0 },
   /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0 },
   /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0 },
-  /* OpenDOS */ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x70, 1, 1 },
+  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1 },
 #ifdef WITHOEMCOMPATBS
-  /* PC-DOS  */ { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138 },
-  /* MS-DOS  */ { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240 },
-  /* W9x-DOS */ { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0 },
-  /* Rx-DOS  */ { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1 },
-  /* DRMK    */ { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1 },
+  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138 },
+  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240 },
+  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0 },
+  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1 },
+  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1 },
 #endif
 #ifdef METAKERN
-  /* METAKERN*/ { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0 },
+  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0 },
 #endif
-#ifdef FREELDR
-  /* ReactOS */ { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0 },
-#if 0
-  /* NTLdr   */ { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0 },
-  /* NTBtMgr */ { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0 },
+#ifdef USE_FREELDR
+  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0 },
+#ifdef USE_NTLDR
+  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0 },
+  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0 },
 #endif
 #endif
 };
@@ -70,32 +69,32 @@ OEM_FILES
 #else
 #define MSG_BASE   0
 #endif
-#define OEM_FD     (MSG_BASE+0)  /* standard FreeDOS mode */
-#define OEM_EDR    (MSG_BASE+1)  /* DRBIO, DRDOS version of EDR kernel  */
-#define OEM_LEDRPACK (MSG_BASE+2) /* lDOS drload version of EDR kernel */
-#define OEM_LEDR   (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
-#define OEM_LMSPACK (MSG_BASE+4) /* lDOS drload version of MS-DOS kernel */
-#define OEM_LMS     (MSG_BASE+5) /* lDOS iniload version of MS-DOS kernel */
-#define OEM_OPENDOS (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
+#define OEM_FD       (MSG_BASE+0)  /* standard FreeDOS mode */
+#define OEM_EDR      (MSG_BASE+1)  /* DRBIO, DRDOS version of EDR kernel  */
+#define OEM_LEDRPACK (MSG_BASE+2)  /* lDOS drload version of EDR kernel */
+#define OEM_LEDR     (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
+#define OEM_LMSPACK  (MSG_BASE+4)  /* lDOS drload version of MS-DOS kernel */
+#define OEM_LMS      (MSG_BASE+5)  /* lDOS iniload version of MS-DOS kernel */
+#define OEM_OPENDOS  (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
 #ifdef WITHOEMCOMPATBS
-#define OEM_PC     (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
-#define OEM_MS     (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
-#define OEM_W9x    (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
-#define OEM_RX     (MSG_BASE+10)  /* use PC-DOS compatible BS with Rx names */
-#define OEM_DRMK   (MSG_BASE+11)  /* use PC-DOS compatible BS with Dell names */
-#define OEM_META   (MSG_BASE+12)
+#define OEM_PC       (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
+#define OEM_MS       (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
+#define OEM_W9x      (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
+#define OEM_RX       (MSG_BASE+10) /* use PC-DOS compatible BS with Rx names */
+#define OEM_DRMK     (MSG_BASE+11) /* use PC-DOS compatible BS with Dell names */
+#define OEM_META     (MSG_BASE+12)
 #else
-#define OEM_META   (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
+#define OEM_META     (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
 #endif
+#ifdef USE_FREELDR
 #ifdef METAKERN
-#define OEM_FLDR   (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
+#define OEM_FLDR     (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
 #else
-#define OEM_FLDR   (OEM_META+0)
+#define OEM_FLDR     (OEM_META+0)
 #endif
-#ifdef FREELDR
-#if 0
-#define OEM_NLDR   (MSG_BASE+9)  /* use NTLoader - MS Windows NT 3,4,5 mode */
-#define OEM_NMGR   (MSG_BASE+10) /* use BootManager - MS Windows NT 6,7 mode */
+#ifdef USE_NTLDR
+#define OEM_NLDR     (OEM_FLDR+1)  /* use NTLoader - MS Windows NT 3,4,5 mode */
+#define OEM_NMGR     (OEM_FLDR+2)  /* use BootManager - MS Windows NT 6,7 mode */
 #endif
 #endif
 
@@ -120,11 +119,11 @@ CONST char * msgDOS[DOSFLAVORS] = {  /* order should match above items */
 #ifdef METAKERN
   "MetaKern\n",
 #endif
-#ifdef FREELDR
-  "ReactOS FreeLdr\n"
-#if 0
-  "NTLdr\n"
-  "NTBtMgr\n"
+#ifdef USE_FREELDR
+  "ReactOS FreeLdr\n",
+#ifdef USE_NTLDR
+  "NTLdr\n",
+  "NTBtMgr\n",
 #endif
 #endif
 };
@@ -164,9 +163,16 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   int argno;
   int drivearg = 0;           /* drive argument, position of 1st or 2nd non option */
   int srcarg = 0;             /* nonzero if optional source argument */
+  int userloadaddr = 0;       /* no explicit load address provided */
+  int userBootDrive = 0;      /* no explicit boot drive provided */
   BYTE srcFile[SYS_MAXPATH];  /* full path+name of [kernel] file [to copy] */
   struct stat fstatbuf;
   void (*otherAction)(SYSOptions *opts) = NULL;
+  
+  /* Note: currently only FindFirst uses DTA and it sets a local buffer, but
+     if any other DOS APIs that use the disk transfer area are called, either
+     strdup arguments or ensure argv memory (program PSP in DOS) is not reused 
+   */
 
   /* initialize to defaults */
   memset(opts, 0, sizeof(SYSOptions));
@@ -245,7 +251,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
             opts->flavor = OEM_LMSPACK;
           else if (memicmp(argp, "LMS", 3) == 0)
             opts->flavor = OEM_LMS;
-          else if (memicmp(argp, "OPENDOS", 7) == 0)
+          else if ((memicmp(argp, "OPENDOS", 7) == 0) || (memicmp(argp, "DR", 2) == 0))
             opts->flavor = OEM_OPENDOS;
 #ifdef WITHOEMCOMPATBS
           else if (memicmp(argp, "PC", 2) == 0)
@@ -261,10 +267,10 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
 #endif
 #ifdef METAKERN
 #endif
-#ifdef FREELDR
+#ifdef USE_FREELDR
           else if (memicmp(argp, "FRL", 3) == 0)
             opts->flavor = OEM_FLDR;
-#if 0
+#ifdef USE_NTLDR
           else if (memicmp(argp, "NT", 2) == 0)
             opts->flavor = OEM_NLDR;
 #endif
@@ -307,7 +313,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
           else if (memicmp(argp, "NTL"/*DR*/, 3) == 0)
             /* use specified boot manager to add entry to */
             opts->addToBtMgr = NTLDR;
-          else if (memicmp(argp, "GRUB", 5) == 0)
+          else if (memicmp(argp, "GRUB", 5) == 0)  /* 5 so must end after B, i.e. GRUB\0 */
             /* use specified boot manager to add entry to */
             opts->addToBtMgr = GRUB;
           else if (memicmp(argp, "GRUB2", 5) == 0)
@@ -379,10 +385,12 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
         }
         else if (toupper(*argp) == 'L') /* set Load segment */
         {
+          userloadaddr = 1; /* flag user provided value */
           opts->kernel.loadaddr = (WORD)strtol(argv[argno], NULL, 16);
         }
         else if (memicmp(argp, "B", 2) == 0) /* set boot drive # */
         {
+          userBootDrive = 1; /* flag user provided value */
           opts->defBootDrive = (BYTE)strtol(argv[argno], NULL, 16);
         }
         /* options not documented by showHelpAndExit() */
@@ -486,8 +494,9 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   } /* for */
 
   /* set dest path */
-  if (!drivearg)
+  if (!drivearg) {
     showHelpAndExit();
+  }
   opts->dstDrive = (BYTE)(toupper(*(argv[drivearg])) - 'A');
   if (/* (opts->dstDrive < 0) || */ (opts->dstDrive >= 26))
   {
@@ -600,7 +609,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   /* set compatibility settings not explicitly set */
   if (!opts->kernel.kernel) opts->kernel.kernel = bootFiles[opts->flavor].kernel;
   if (!opts->kernel.dos) opts->kernel.dos = bootFiles[opts->flavor].dos;
-  if (!opts->kernel.loadaddr) opts->kernel.loadaddr = bootFiles[opts->flavor].loadaddr;
+  if (!userloadaddr) opts->kernel.loadaddr = bootFiles[opts->flavor].loadaddr;
   opts->kernel.stdbs = bootFiles[opts->flavor].stdbs;
   opts->kernel.minsize = bootFiles[opts->flavor].minsize;
 
@@ -613,7 +622,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
     opts->ignoreBIOS = 1;
 
   /* if bios drive to store in boot sector not set and not floppy set to 1st hd */
-  if (!opts->defBootDrive && (opts->dstDrive >= 2))
+  if (!userBootDrive && (opts->dstDrive >= 2))
     opts->defBootDrive = 0x80;
   /* else opts->defBootDrive = 0x0; the 1st floppy */
 
