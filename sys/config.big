@@ -15,10 +15,9 @@
 /* include support to add entry to existing boot manager */
 #define USEBOOTMANAGER
 /* include support for Windows/ReactOS */
-#define FREELDR
-/* build Enhanced DR-DOS variant instead of default FreeDOS build */
-// #define DRSYS */
+#define USE_FREELDR
+#define USE_NTLDR
 /* OEM branded version */
-#define SYS_NAME "FreeDOS (Extended)"
+#define SYS_NAME "DOS (Extended)"
 /* Optional, files and settings for default kernel */
 // #define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
