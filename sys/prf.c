@@ -28,9 +28,28 @@
 
 #include "portab.h"
 
-#include <io.h>
-#include <stdarg.h>
+#define FORSYS
 
+#ifdef FORSYS
+#ifdef __GNUC__
+#include <unistd.h>
+#else
+#include <io.h>
+#endif
+#include <stdarg.h>
+#endif
+
+#ifdef _INIT
+#define handle_char init_handle_char
+#define put_console init_put_console
+#define ltob init_ltob
+#define do_printf init_do_printf
+#define printf init_printf
+#define sprintf init_sprintf
+#define charp init_charp
+#endif
+
+#include "debug.h"  /* must be below xx to init_xx */
 
 /* special console output routine */
 /*#define DOSEMU */
@@ -45,7 +64,7 @@ void put_console(int c)
   if (buff_offset >= MAX_BUFSIZE)
   {
     buff_offset = 0;
-    printf("Printf buffer overflow!\n");
+    DebugPrintf(("Printf buffer overflow!\n"));
   }
   if (c == '\n')
   {
@@ -56,6 +75,12 @@ void put_console(int c)
     _DX = FP_OFF(buff);
     _AX = 0x13;
     __int__(0xe6);
+#elif defined(__GNUC__)
+    asm volatile(
+      "int $0xe6\n"
+      : /* outputs */
+      : /* inputs */ "a"(0x13), "e"(FP_SEG(buff)), "d"(FP_OFF(buff))
+    );
 #elif defined(I86)
     asm
       {
@@ -91,15 +116,52 @@ void put_console(int c)
   if (c == '\n')
     put_console('\r');
 
+#ifdef FORSYS
   write(1, &c, 1);              /* write character to stdout */
+#else
+#if defined(__TURBOC__)
+  _AL = c;
+  __int__(0x29);
+#elif defined(__WATCOMC__)
+  int29(c);
+#if defined DEBUG_PRINT_COMPORT
+  fastComPrint(c);
+#endif
+#elif defined(__GNUC__)
+  asm volatile("int $0x29" : : "a"(c) : "bx");
+#elif defined(I86)
+  __asm
+  {
+    mov al, byte ptr c;
+    int 0x29;
+  }
+#endif                          /* __TURBO__ */
+#endif                          /*  FORSYS   */
 }
 #endif                          /*  DOSEMU   */
 
-static BYTE FAR *charp = 0;
+#if defined(DEBUG_NEED_PRINTF) || defined(FORSYS) || defined(_INIT) || defined(TEST)
+
+#if defined(DEBUG_NEED_PRINTF) && !defined(_INIT) && !defined(FORSYS)
+/* need to use FAR pointers for resident DEBUG printf()s where SS != DS */
+#define SSFAR FAR
+#else
+#define SSFAR
+#endif
+
+#ifndef FORSYS
+/* copied from bcc (Bruce's C compiler) stdarg.h */
+typedef char SSFAR *va_list;
+#define va_start(arg, last) ((arg) = (va_list) (&(last)+1))
+#define va_arg(arg, type) (((type SSFAR *)(arg+=sizeof(type)))[-1])
+#define va_end(arg)
+#endif
+
+static BYTE SSFAR *charp = 0;
 
 STATIC VOID handle_char(COUNT);
-STATIC void do_printf(const char FAR *, va_list);
-VOID VA_CDECL printf(const char FAR * fmt, ...);
+STATIC void ltob(LONG, BYTE SSFAR *, COUNT);
+STATIC void do_printf(const char *, REG va_list);
 
 /* special handler to switch between sprintf and printf */
 STATIC VOID handle_char(COUNT c)
@@ -108,11 +170,47 @@ STATIC VOID handle_char(COUNT c)
     put_console(c);
   else
 #ifdef DEBUG_PRINT_COMPORT
-  if (charp == (BYTE FAR *)-1)
+  if (charp == (BYTE SSFAR *)-1)
     fastComPrint(c);
   else
 #endif
     *charp++ = c;
+}
+
+/* ltob -- convert an long integer to a string in any base (2-16) */
+STATIC void ltob(LONG n, BYTE SSFAR * s, COUNT base)
+{
+  ULONG u;
+  BYTE SSFAR *p;
+  BYTE SSFAR *q;
+  int c;
+
+  u = n;
+
+  if (base == -10)              /* signals signed conversion */
+  {
+    base = 10;
+    if (n < 0)
+    {
+      u = -n;
+      *s++ = '-';
+    }
+  }
+
+  p = s;
+  do
+  {                             /* generate digits in reverse order */
+    *p++ = "0123456789abcdef"[(UWORD) (u % base)];
+  }
+  while ((u /= base) > 0);
+
+  *p = '\0';                    /* terminate the string */
+  for (q = s; q < --p; q++)
+  {                             /* reverse the digits */
+    c = *q;
+    *q = *p;
+    *p = c;
+  }
 }
 
 #define LEFT    0
@@ -121,15 +219,17 @@ STATIC VOID handle_char(COUNT c)
 #define LONGARG 4
 
 /* printf -- short version of printf to conserve space */
-VOID VA_CDECL printf(CONST BYTE FAR *fmt, ...)
+int VA_CDECL printf(CONST char *fmt, ...)
 {
   va_list arg;
   va_start(arg, fmt);
   charp = 0;
   do_printf(fmt, arg);
+  return 0;
 }
 
-VOID VA_CDECL sprintf(char FAR * buff, CONST BYTE FAR * fmt, ...)
+#if defined(DEBUG_NEED_PRINTF) && !defined(_INIT) && !defined(FORSYS)
+STATIC int VA_CDECL fsprintf(char FAR * buff, CONST char * fmt, ...)
 {
   va_list arg;
 
@@ -137,23 +237,42 @@ VOID VA_CDECL sprintf(char FAR * buff, CONST BYTE FAR * fmt, ...)
   charp = buff;
   do_printf(fmt, arg);
   handle_char('\0');
+  return 0;
+}
+#else
+#define fsprintf sprintf
+#endif
+
+int VA_CDECL sprintf(char * buff, CONST char * fmt, ...)
+{
+  va_list arg;
+
+  va_start(arg, fmt);
+  charp = buff;
+  do_printf(fmt, arg);
+  handle_char('\0');
+  return 0;
 }
 
 #ifdef DEBUG_PRINT_COMPORT
-VOID dbgc_printf(CONST BYTE FAR * fmt, ...)
+int dbgc_printf(CONST char * fmt, ...)
 {
   va_list arg;
+
   va_start(arg, fmt);
-  charp = (BYTE FAR *)-1;
+  charp = (BYTE SSFAR *)-1;
   do_printf(fmt, arg);
+  handle_char('\0');
+  return 0;
 }
 #endif
 
-STATIC void do_printf(CONST BYTE FAR * fmt, va_list arg)
+STATIC void do_printf(CONST BYTE * fmt, va_list arg)
 {
   int base, size;
-  char s[13]; /* long enough for a 32-bit octal number string with sign */
-  char flags, FAR *p;
+  BYTE s[13]; /* long enough for a 32-bit octal number string with sign */
+  BYTE flags;
+  BYTE FAR *p;
 
   for (;*fmt != '\0'; fmt++)
   {
@@ -207,8 +326,8 @@ STATIC void do_printf(CONST BYTE FAR * fmt, va_list arg)
       case 'p':
         {
           UWORD w0 = va_arg(arg, unsigned);
-          char FAR *tmp = charp;
-          sprintf(s, "%04x:%04x", va_arg(arg, unsigned), w0);
+          char SSFAR *tmp = charp;
+          fsprintf(s, "%04x:%04x", va_arg(arg, unsigned), w0);
           p = s;
           charp = tmp;
           break;
@@ -244,42 +363,23 @@ STATIC void do_printf(CONST BYTE FAR * fmt, va_list arg)
 
     lprt:
         {
-          long n;
-          ULONG u;
-          BOOL minus = FALSE;
-          BYTE FAR *t = s + sizeof(s) - 1;
-
+          long currentArg;
           if (flags & LONGARG)
-            n = va_arg(arg, long);
+            currentArg = va_arg(arg, long);
           else
           {
-            n = va_arg(arg, int);
+            currentArg = va_arg(arg, int);
             if (base >= 0)
-              n = (long)(unsigned)n;
+              currentArg =  (long)(unsigned)currentArg;
           }
-          /* convert a long integer to a string in any base (2-16) */
-          u = n;
-          if (base < 0)               /* signals signed conversion */
-          {
-            base = -base;
-            if (n < 0)
-            {
-              u = -n;
-              minus++;
-            }
-          }
-          *t = '\0';                /* terminate the number string */
-          do                   /* generate digits in reverse order */
-            *--t = "0123456789ABCDEF"[(UWORD)(u % base)];
-          while ((u /= base) > 0);
-          if (minus)
-            *--t = '-';
-          p = t;
+          ltob(currentArg, s, base);
+          p = s;
         }
         break;
 
       default:
         handle_char('?');
+      case '%':
 
         handle_char(*fmt);
         continue;
@@ -307,21 +407,81 @@ STATIC void do_printf(CONST BYTE FAR * fmt, va_list arg)
   va_end(arg);
 }
 
+#endif
+#if !defined(FORSYS) && !defined(_INIT)
+
+extern void put_string(const char *);
+extern void put_unsigned(unsigned, int, int);
+
+void hexd(char *title, UBYTE FAR * p, COUNT numBytes)
+{
+  int loop, start = 0;
+  put_string(title);
+  if (numBytes > 16)
+    put_console('\n');
+
+  for (start = 0; start < numBytes; start += 16)
+  {
+    put_unsigned(FP_SEG(p), 16, 4);
+    put_console(':');
+    put_unsigned(FP_OFF(p + start), 16, 4);
+    put_console('|');
+    for (loop = start; loop < numBytes && loop < start+16;loop++)
+    {
+      put_unsigned(p[loop], 16, 2);
+      put_console(' ');
+    }
+    for (loop = start; loop < numBytes && loop < start+16;loop++)
+      put_console(p[loop] < 0x20 ? '.' : p[loop]);
+    put_console('\n');
+  }
+}
+
+/* put_unsigned -- print unsigned int in base 2--16 */
+void put_unsigned(unsigned n, int base, int width)
+{
+  char s[6];
+  int i;
+
+  for (i = 0; i < width; i++)
+  {                             /* generate digits in reverse order */
+    s[i] = "0123456789abcdef"[(UWORD) (n % base)];
+    n /= base;
+  }
+
+  while(i != 0)
+  {                             /* print digits in reverse order */
+    put_console(s[--i]);
+  }
+}
+
+void put_string(const char *s)
+{
+  while(*s != '\0')
+    put_console(*s++);
+}
+
+#endif
 
 #ifdef TEST
 /*
-	this testprogram verifies that the strings are printed correctly
-	( or the way, I expect them to print)
-	
-	compile like (note -DTEST !)
+        this testprogram verifies that the strings are printed correctly
+        ( or the way, I expect them to print)
+        
+        compile like (note -DTEST !)
 
-	c:\tc\tcc -DTEST -Ihdr kernel\prf.c
-	
-	and run. If strings are wrong, the program will wait for a key
+        c:\tc\tcc -DTEST -DI86 -I..\hdr prf.c
+        
+        and run. if strings are wrong, the program will wait for the ANYKEY
 
 */
-#include <conio.h>
+#include <stdio.h>
 #include <string.h>
+
+void cso(char c)
+{
+  putchar(c);
+}
 
 struct {
   char *should;
@@ -405,8 +565,8 @@ void test(char *should, char *format, unsigned lowint, unsigned highint)
 
   if (strcmp(b, should))
   {
-    printf("\nhit a key\n");
-    getch();
+    printf("\nhit ENTER\n");
+    getchar();
   }
 }
 

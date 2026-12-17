@@ -31,8 +31,8 @@ char KERNEL[] = "KERNEL.SYS";
 #ifdef _WIN32
 #include <stdio.h>
 #else
-extern int VA_CDECL printf(CONST char FAR * fmt, ...);
-extern int VA_CDECL sprintf(char FAR * buff, CONST char FAR * fmt, ...);
+extern int VA_CDECL printf(CONST char * fmt, ...);
+extern int VA_CDECL sprintf(char * buff, CONST char * fmt, ...);
 #endif
 
 #if defined __WATCOMC__ && !defined(_WIN32)
@@ -63,7 +63,9 @@ unsigned long lseek(int fildes, unsigned long offset, int whence);
 /* #include <stdio.h> */
 #endif
 
+#ifndef FAR
 #define FAR far
+#endif
 #include "kconfig.h"
 
 KernelConfig cfg; /* static memory zeroed automatically */
