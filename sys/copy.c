@@ -218,7 +218,7 @@ void normalizePtr(BYTE FAR **ptr)
 }
 
 
-#if defined __WATCOMC__ || defined _MSC_VER /* || defined __BORLANDC__ */
+#if defined __WATCOMC__ || defined _MSC_VER || defined __GNUC__ /* || defined __BORLANDC__ */
   typedef struct {
   #if defined(__WATCOMC__) && __WATCOMC__ < 1280
     unsigned short date, time;
@@ -231,17 +231,17 @@ void normalizePtr(BYTE FAR **ptr)
 #endif
 
 /* get original file date and time */
-#if defined __WATCOMC__ || defined _MSC_VER /* || defined __BORLANDC__ */
+#if defined __WATCOMC__ || defined _MSC_VER || defined __GNUC__ /* || defined __BORLANDC__ */
   #define getFileTime(fdin, filetime) _dos_getftime(fdin, &((filetime)->date), &((filetime)->time));
 #elif defined __TURBOC__
   #define getFileTime(fdin, filetime) getftime(fdin, filetime);
 #endif
 
 /* set copied files time to match original */
-#if defined __WATCOMC__ || defined _MSC_VER /* || defined __BORLANDC__ */
+#if defined __WATCOMC__ || defined _MSC_VER || defined __GNUC__ /* || defined __BORLANDC__ */
   #define setFileTimeAndClose(fname, fd, filetime) _dos_setftime(fd, (filetime)->date, (filetime)->time); close(fd)
 #elif defined __TURBOC__
-  #define setFileTimeAndClose(fname, fd, filetime) setftime(fd, ftime); close(fd)
+  #define setFileTimeAndClose(fname, fd, filetime) setftime(fd, filetime); close(fd)
 #endif
 
 

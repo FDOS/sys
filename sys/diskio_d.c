@@ -113,6 +113,60 @@ unsigned int _dos_getdiskfree(unsigned int drive,
   return ret;
 }
 
+/* get file date and time, returns 0 on success else DOS error code */
+unsigned _dos_getftime(int handle, unsigned *date, unsigned *time)
+{
+  union REGS r;
+  r.x.ax = 0x5700;
+  r.x.bx = handle;
+  intdos(&r, &r);
+  if (r.x.cflag)
+    return r.x.ax;
+  *date = r.x.dx;
+  *time = r.x.cx;
+  return 0;
+}
+
+/* set file date and time, returns 0 on success else DOS error code */
+unsigned _dos_setftime(int handle, unsigned date, unsigned time)
+{
+  union REGS r;
+  r.x.ax = 0x5701;
+  r.x.bx = handle;
+  r.x.cx = time;
+  r.x.dx = date;
+  intdos(&r, &r);
+  return r.x.cflag ? r.x.ax : 0;
+}
+
+/* get file attributes, returns 0 on success else DOS error code */
+unsigned _dos_getfileattr(const char *path, unsigned *attributes)
+{
+  union REGS r;
+  struct SREGS sr;
+  r.x.ax = 0x4300;
+  r.x.dx = FP_OFF(path);
+  sr.ds = FP_SEG(path);
+  intdosx(&r, &r, &sr);
+  if (r.x.cflag)
+    return r.x.ax;
+  *attributes = r.x.cx;
+  return 0;
+}
+
+/* set file attributes, returns 0 on success else DOS error code */
+unsigned _dos_setfileattr(const char *path, unsigned attributes)
+{
+  union REGS r;
+  struct SREGS sr;
+  r.x.ax = 0x4301;
+  r.x.cx = attributes;
+  r.x.dx = FP_OFF(path);
+  sr.ds = FP_SEG(path);
+  intdosx(&r, &r, &sr);
+  return r.x.cflag ? r.x.ax : 0;
+}
+
 long filelength(int fhandle)
 {
   long ret = lseek(fhandle, 0, SEEK_END);
@@ -137,10 +191,7 @@ int _dos_findfirst(const char *file_name, unsigned int attr,
 {
   union REGS in, out;
   struct SREGS sr;
-  in.h.ah = 0x1A;	/* set DTA */
-  in.x.dx = FP_OFF(find_tbuf);
-  sr.ds = FP_SEG(find_tbuf);
-  intdosx(&in, &out, &sr);
+  setDTA((UBYTE FAR *)find_tbuf);
   in.h.ah = 0x4e;
   in.x.dx = FP_OFF(file_name);
   in.x.cx = attr;
@@ -308,11 +359,31 @@ int write(int fd, const void *buf, unsigned count)
 }
 #endif
 
+/* To avoid corrupting argv we need to change default DTA (disk 
+   transfer address) to somewhere else than default PSP:0x80 which
+   is also where argv resides.  Avoid placing on stack as if not
+   restored then next call will randomly overwrite whatever is on
+   the stack, and it may cause stack overflow.
+   Only FindFirst currently uses DTA, if others add a static buffer.
+ */
+/* static UBYTE DOS_DTA[128]; */
+
+void setDTA(UBYTE FAR *dta)
+{
+  union REGS in;
+  struct SREGS sr;
+  in.h.ah = 0x1A;	/* set DTA */
+  in.x.dx = FP_OFF(dta);
+  sr.ds = FP_SEG(dta);
+  sr.es = sr.ds;
+  intdosx(&in, &in, &sr);
+}
+
 /* stat() - only the st_size field is used */
 #if defined(__WATCOMC__) || defined(__GNUC__)
 int stat(const char *file_name, struct stat *statbuf)
 {
-  struct find_t find_tbuf;
+  static struct find_t find_tbuf;  /* static: the DTA is left pointing at it */
 
   int ret = _dos_findfirst(file_name, _A_NORMAL | _A_HIDDEN | _A_SYSTEM, &find_tbuf);
   statbuf->st_size = (off_t)find_tbuf.size;
@@ -322,7 +393,7 @@ int stat(const char *file_name, struct stat *statbuf)
 #elif defined(__BORLANDC__) && __BORLANDC__ >= 0x452
 int _RTLENTRY stat(const char *file_name, struct stat *statbuf)
 {
-  struct ffblk ff;
+  static struct ffblk ff;  /* Borland's runtime sets and restores the DTA */
 
   int ret = findfirst(file_name, &ff, FA_HIDDEN | FA_SYSTEM);
   statbuf->st_size = ff.ff_fsize;
