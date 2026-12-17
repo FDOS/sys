@@ -42,7 +42,7 @@
 #ifdef WITHNTFS
 #include "ntfs.h"
 #endif
-#ifdef FREELDR
+#ifdef USE_FREELDR
 #include "freeldr.h"
 #endif
 

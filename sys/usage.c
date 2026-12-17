@@ -87,8 +87,8 @@ void showOemHelpAndExit(void)
       "             /OEM:PC       PC-DOS, DR DOS 5 - Novell DOS 7\n"
       "             /OEM:MS       MS-DOS\n"
       "             /OEM:W9x      MS Win9x DOS\n"
-      "             /OEM:Rx   use RxDOS compatible settings\n"
-      "             /OEM:DELL use Dell Real Mode Kernel (DRMK) settings\n"
+      "             /OEM:Rx       RxDOS compatible settings\n"
+      "             /OEM:DELL     Dell Real Mode Kernel (DRMK) settings\n"
 #else
       " Note that PC/MS/... compatible settings not compiled in\n"
 #endif
