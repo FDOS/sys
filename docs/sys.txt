@@ -1,4 +1,4 @@
-FreeDOS System Installer v3.8 - April, 2012
+FreeDOS System Installer v4.0
 documentation by:
   Jeremy Davis
   Bart Oldeman
@@ -13,6 +13,15 @@ system to run the computer.  Additionally, SYS may copy over
 the actual files needed by the operating system to begin.
 For FreeDOS this will be the kernel (KERNEL.SYS) and the
 command shell (COMMAND.COM).  
+
+Please refer to the source itself for details, but we try to
+ensure this document is kept updated.
+
+Note that SYS included with FreeDOS kernel is a minimal
+build that only supports basic system installation of
+FreeDOS kernel.  Use a release of SYS for additional
+kernels and options.
+
   
 FreeDOS SYS's standard behavior is very similar (though in
 my opinion improved) to that of other DOSes.
@@ -22,8 +31,6 @@ build of sys will support (which boot sectors included).
 For options to configure FreeDOS kernel see SYS CONFIG /? 
 Note: /? may be replaced with /HELP
 
-Please refer to the source itself for details, but this
-we attempt to maintain this document.
 
 
 Usage: SYS [source] drive [bootsect] [{option}]

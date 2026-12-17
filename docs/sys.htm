@@ -88,7 +88,8 @@ Switches (FreeDOS specific):
     <b>FD</b>   - FreeDOS mode, setup destination drive to boot
                   the FreeDOS kernel and copy FreeDOS system files
                   (default to KERNEL.SYS and load segment of 0x60)
-    <b>DR</b>   - use DR DOS 7+ (including Udo Kuhnt's DR-DOS
+    <b>OPENDOS</b> [for compatibility also <b>DR</b>]
+                - use DR DOS 7+ (including Udo Kuhnt's DR-DOS
                   Enhancement Project) compatible settings
                   (use IBMBIO.COM & IBMDOS.COM, and loadseg=0x70)
     <b>PC</b>   - use PC-DOS (any) compatible settings, including
@@ -100,6 +101,7 @@ Switches (FreeDOS specific):
                   (use IO.SYS & MSDOS.SYS, and loadseg=0x70)
     <b>W9x</b>  - use MS-DOS 7+, aka Windows 9x DOS compatible
                   settings, Win ME unsupported ...
+    Refer to sys.txt or sys help for additional kernels supported.
 
   Note: when attempting to boot older PC/MS DOS versions, even when
   using the alternate boot sector, one may need to ensure the
