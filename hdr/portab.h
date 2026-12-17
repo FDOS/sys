@@ -53,8 +53,16 @@
 /*                                                              */
 /****************************************************************/
 
-                                                        /* commandline overflow - removing -DI86 TE */
-#if defined(__TURBOC__)
+/* non-segmented platforms and operating systems
+   (__WIN32__ Borland, _WIN32 Microsoft and the others, also on Win64) */
+#if defined(MC68K) || defined(__WIN32__) || defined(__WIN64__) || defined(_WIN32)
+
+/* used for building utils */
+#ifndef __FLAT__
+#define __FLAT__
+#endif
+
+#elif defined(__TURBOC__)
 
 #define I86
 #define CDECL   cdecl
@@ -110,15 +118,16 @@ static unsigned short __inline getSS(void)
 
 #elif defined(__WATCOMC__)      /* don't know a better way */
 
-#ifdef __DOS__
+#if defined(_M_I86)
+
 #define I86
 #define __int__(intno) asm int intno;
 void disable(void);
-#pragma aux disable = "cli" modify exact [];
+#pragma aux disable = "cli" __modify __exact [];
 void enable(void);
-#pragma aux enable = "sti" modify exact [];
+#pragma aux enable = "sti" __modify __exact [];
 void halt(void);
-#pragma aux halt = "hlt" modify exact [];
+#pragma aux halt = "hlt" __modify __exact [];
 #define asm __asm
 #define far __far
 #define CDECL   __cdecl
@@ -126,22 +135,24 @@ void halt(void);
 #define PASCAL  pascal
 #define _CS getCS()
 unsigned short getCS(void);
-#pragma aux getCS = "mov dx,cs" value [dx] modify exact[dx];
+#pragma aux getCS = "mov dx,cs" __value [__dx] __modify __exact[__dx];
 #define _SS getSS()
 unsigned short getSS(void);
-#pragma aux getSS = "mov dx,ss" value [dx] modify exact[dx];
-
+#pragma aux getSS = "mov dx,ss" __value [__dx] __modify __exact[__dx];
 #if !defined(FORSYS) && !defined(EXEFLAT) && _M_IX86 >= 300
-#pragma aux default parm [ax dx cx] modify [ax dx es fs] /* min.unpacked size */
-/* #pragma aux default parm [ax dx] modify [ax bx cx dx es fs]min.packed size */
+#pragma aux __default __parm [__ax __dx __cx] __modify [__ax __dx __es __fs] /* min.unpacked size */
 #endif
-#endif /* DOS */
 
 /* enable Possible loss of precision warning for compatibility with Borland */
 #pragma enable_message(130)
 
-#if _M_IX86 >= 300 || defined(M_I386)
-#define I386
+#else
+
+/* workaround for building some utils with OpenWatcom (flat model) */
+#ifndef __FLAT__
+#define __FLAT__
+#endif
+
 #endif
 
 #elif defined (_MYMC68K_COMILER_)
@@ -149,8 +160,46 @@ unsigned short getSS(void);
 #define MC68K
 
 #elif defined(__GNUC__)
-/* for warnings only ! */
-#define MC68K
+
+#ifdef __FAR
+#define I86
+#define STRINGIFY(x) #x
+#define __int__(intno) asm volatile(STRINGIFY(int $##intno))
+static inline void disable(void)
+{
+  asm volatile("cli");
+}
+static inline void enable(void)
+{
+  asm volatile("sti");
+}
+#define far __far
+#define CDECL __attribute__((cdecl))
+#define VA_CDECL
+#define PASCAL
+
+#define _CS getCS()
+static inline unsigned short getCS(void)
+{
+  unsigned short ret;
+  asm volatile("mov %%cs, %0" : "=r"(ret));
+  return ret;
+}
+
+#define _SS getSS()
+static inline unsigned short getSS(void)
+{
+  unsigned short ret;
+  asm volatile("mov %%ss, %0" : "=r"(ret));
+  return ret;
+}
+extern char DosDataSeg[];
+#else
+/* host gcc (not gcc-ia16): building utils, flat model */
+#ifndef __FLAT__
+#define __FLAT__
+#endif
+#endif
 
 #else
 #error Unknown compiler
@@ -159,35 +208,57 @@ We might even deal with a pre-ANSI compiler. This will certainly not compile.
 
 #ifdef I86
 #if _M_IX86 >= 300 || defined(M_I386)
+#ifndef I386
 #define I386
+#endif
 #elif _M_IX86 >= 100 || defined(M_I286)
+#ifndef I186
 #define I186
 #endif
 #endif
+#endif
 
-#ifdef MC68K
+#ifdef __FLAT__
+#ifndef far
 #define far                     /* No far type          */
+#endif
 #define interrupt               /* No interrupt type    */
+#ifndef VOID
 #define VOID           void
+#endif
+#ifndef FAR
 #define FAR                     /* linear architecture  */
+#endif
+#ifndef NEAR
 #define NEAR                    /*    "        "        */
+#endif
 #define INRPT          interrupt
 #define REG            register
 #define API            int      /* linear architecture  */
 #define NONNATIVE
 #define PARASIZE       4096     /* "paragraph" size     */
+#ifndef CDECL
 #define CDECL
+#endif
+#ifndef PASCAL
 #define PASCAL
+#endif
 #ifdef __GNUC__
+#ifndef CONST
 #define CONST          const
+#endif
 #define PROTO
 typedef __SIZE_TYPE__  size_t;
 #else
+#ifndef CONST
 #define CONST
+#endif
+#if !(defined(_SIZE_T) || defined(_SIZE_T_DEFINED) || defined(__SIZE_T_DEFINED))
 typedef unsigned       size_t;
 #endif
 #endif
-#ifdef I86
+#endif
+#if defined(I86) && !defined(MC68K)
 #define VOID           void
 #define FAR            far      /* segment architecture */
 #define NEAR           near     /*    "          "      */
@@ -204,7 +275,11 @@ typedef unsigned       size_t;
               as 'ASMCFUNC', and is (and will be ?-) cdecl */
 #define ASMCFUNC CDECL
 #define ASMPASCAL PASCAL
+#if defined(__GNUC__)
+#define ASM
+#else
 #define ASM ASMCFUNC
+#endif
 /*                                                              */
 /* Boolean type & definitions of TRUE and FALSE boolean values  */
 /*                                                              */
@@ -260,7 +335,7 @@ typedef unsigned short CLUSTER;
 #endif
 typedef unsigned short UNICODE;
 
-#if defined(STATICS) || defined(__WATCOMC__)
+#if defined(STATICS) || defined(__WATCOMC__) || defined(__GNUC__)
 #define STATIC static		 /* local calls inside module */
 #else
 #define STATIC
@@ -307,9 +382,9 @@ typedef UWORD seg_t;
 #ifdef I86
 #ifndef MK_FP
 
-#if defined __WATCOMC__
+#if defined(__WATCOMC__)
 #define MK_FP(seg,ofs) 	      (((UWORD)(seg)):>((VOID *)(ofs)))
-#elif __TURBOC__ > 0x202
+#elif defined(__TURBOC__) && (__TURBOC__ > 0x202)
 #define MK_FP(seg,ofs)        ((void _seg *)(seg) + (void near *)(ofs))
 #else
 #define MK_FP(seg,ofs)        ((void FAR *)MK_ULONG(seg, ofs))
@@ -324,24 +399,32 @@ typedef UWORD seg_t;
 #define peekw peek
 #define peekl(seg, ofs) (*(unsigned long far *)MK_FP(seg,ofs))
 
-#if __TURBOC__ > 0x202
+#if defined(__TURBOC__) && (__TURBOC__ > 0x202)
 #define FP_SEG(fp)            ((unsigned)(void _seg *)(void far *)(fp))
 #else
 #define FP_SEG(fp)            hiword ((ULONG)(VOID FAR *)(fp))
 #endif
 
+#if defined(__GNUC__) && defined(__BUILTIN_IA16_FP_OFF)
+#define FP_OFF(fp)            __builtin_ia16_FP_OFF(fp)
+#else
 #define FP_OFF(fp)            loword (fp)
+#endif
 
 #endif
 #endif
 
-#ifdef MC68K
+#if defined(MC68K) || defined(__FLAT__)
+#ifndef MK_FP
 #define MK_FP(seg,ofs)         ((VOID *)&(((BYTE *)(size_t)(seg))[ofs]))
 #define FP_SEG(fp)             0
 #define FP_OFF(fp)             ((size_t)(fp))
 #endif
+#endif
 
-#ifndef _WIN32
+#if defined(__GNUC__) && defined(__FAR)
+typedef VOID FAR *intvec;
+#elif !defined(_WIN32)
 typedef VOID (FAR ASMCFUNC * intvec) (void);
 #endif
 
