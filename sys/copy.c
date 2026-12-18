@@ -129,12 +129,15 @@ void truename(char *dest, const char *src)
 {
   union REGS regs;
   struct SREGS sregs;
+  /* far copies: MS C's FP_SEG() needs a far pointer variable */
+  char far *fdest = dest;
+  const char far *fsrc = src;
 
   regs.h.ah = 0x60;
-  sregs.es = FP_SEG(dest);
-  regs.x.di = FP_OFF(dest);
-  sregs.ds = FP_SEG(src);
-  regs.x.si = FP_OFF(src);
+  sregs.es = FP_SEG(fdest);
+  regs.x.di = FP_OFF(fdest);
+  sregs.ds = FP_SEG(fsrc);
+  regs.x.si = FP_OFF(fsrc);
   intdosx(&regs, &regs, &sregs);
 } /* truename */
 
@@ -143,10 +146,12 @@ unsigned getextdrivespace(void far *drivename, void *buf, unsigned buf_size)
   union REGS regs;
   struct SREGS sregs;
 
+  void far *fbuf = buf;       /* MS C's FP_SEG() needs a far pointer variable */
+
   regs.x.ax = 0x7303;         /* get extended drive free space */
 
-  sregs.es = FP_SEG(buf);
-  regs.x.di = FP_OFF(buf);
+  sregs.es = FP_SEG(fbuf);
+  regs.x.di = FP_OFF(fbuf);
   sregs.ds = FP_SEG(drivename);
   regs.x.dx = FP_OFF(drivename);
 

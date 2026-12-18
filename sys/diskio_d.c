@@ -58,7 +58,11 @@ int int86x(int ivec, union REGS *in, union REGS *out, struct SREGS *s)
 
 int int86(int ivec, union REGS *in, union REGS *out)
 {
-  struct SREGS sr = {0,};
+  struct SREGS sr;
+  /* we need to ensure DS and ES are initialized to our data segment */
+  unsigned short ds;
+  asm volatile("mov %%ds, %0" : "=r"(ds));
+  sr.ds = sr.es = ds;
   return int86x(ivec, in, out, &sr);
 }
 
@@ -265,15 +269,17 @@ int int2526readwrite(int DosDrive, void *diskReadPacket, unsigned intno)
 {
   union REGS regs;
   struct SREGS sregs;
+  /* need far pointer for MSC's FP_SEG/FP_OFF, but can't just
+     cast as other compilers need it to be a value we can take address of */
+  void FAR *packet = diskReadPacket;
 
   regs.h.al = (BYTE) DosDrive;
-  regs.x.bx = (short)diskReadPacket;
+  regs.x.bx = FP_OFF(packet);
   regs.x.cx = 0xffff;
-  sregs.ds = FP_SEG(diskReadPacket);
+  sregs.ds = FP_SEG(packet);
 
   int86x(intno, &regs, &regs, &sregs);
-
-  return regs.x.cflag;
+  return regs.x.cflag ? -1 : 0;
 }
 
 #define absread(DosDrive, foo, cx, diskReadPacket) \
@@ -288,13 +294,14 @@ int fat32readwrite(int DosDrive, void *diskReadPacket, unsigned intno)
 {
   union REGS regs;
   struct SREGS sregs;
+  void far *packet = diskReadPacket;  /* see int2526readwrite() */
 
   regs.x.ax = 0x7305;
   regs.h.dl = DosDrive;
-  regs.x.bx = (short)diskReadPacket;
+  regs.x.bx = FP_OFF(packet);
   regs.x.cx = 0xffff;
   regs.x.si = intno;
-  sregs.ds = FP_SEG(diskReadPacket);
+  sregs.ds = FP_SEG(packet);
   int86x(0x21, &regs, &regs, &sregs);
 
   return regs.x.cflag;
@@ -390,21 +397,32 @@ int stat(const char *file_name, struct stat *statbuf)
   /* statbuf->st_attr = (ULONG)find_tbuf.attrib; */
   return ret;
 }
-#elif defined(__BORLANDC__) && __BORLANDC__ >= 0x452
-int _RTLENTRY stat(const char *file_name, struct stat *statbuf)
+#elif defined(__TURBOC__)
+/* replace Borland stat with one that uses static buffer for DTA */
+#ifndef _RTLENTRY
+#define _RTLENTRY _Cdecl
+#endif
+#ifdef __BORLANDC__
+#define STAT_CONST const
+#else /* TURBO C uses only char * for file_name */
+#define STAT_CONST
+#endif
+int _RTLENTRY stat(STAT_CONST char *file_name, struct stat *statbuf)
 {
-  static struct ffblk ff;  /* Borland's runtime sets and restores the DTA */
+  static struct ffblk ff;  /* static as the DTA is left pointing at it */
 
   int ret = findfirst(file_name, &ff, FA_HIDDEN | FA_SYSTEM);
   statbuf->st_size = ff.ff_fsize;
   return ret;
 }
 
+#if defined(__BORLANDC__) && __BORLANDC__ >= 0x452
 /* Borland 4.5 argv processing require abort() */
 void _RTLENTRY abort(void)
 {
   _exit(3);
 }
+#endif
 #endif
 
 
