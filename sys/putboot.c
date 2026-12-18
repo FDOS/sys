@@ -295,7 +295,8 @@ void updateRootDir(SYSOptions *opts)
   UBYTE kname[FNAME_SIZE+FEXT_SIZE];
   UBYTE dname[FNAME_SIZE+FEXT_SIZE];
   ULONG sectnum, lastsect;
-  BYTE entry1[DIRENT_SIZE], entry2[DIRENT_SIZE];
+  BYTE rootentry1[DIRENT_SIZE], rootentry2[DIRENT_SIZE];
+  BYTE otherentry1[DIRENT_SIZE], otherentry2[DIRENT_SIZE];
   int dirty = 0;
   
   /* convert ASCIIZ 8.3 format to 83 space filled format same as dirent */
@@ -305,7 +306,9 @@ void updateRootDir(SYSOptions *opts)
   
   /* loop through all root dir sectors */
   lastsect = opts->rootSector + opts->rootDirSectors;
-  for (sectnum = opts->rootSector; sectnum < lastsect; sectnum++)
+  memset(rootentry1, 0, DIRENT_SIZE);
+  memset(rootentry2, 0, DIRENT_SIZE);
+  for (sectnum = opts->rootSector; !dirty && (sectnum < lastsect); sectnum++)
   {
     /* read in sector */
     if (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 0) != 0)
@@ -317,8 +320,8 @@ void updateRootDir(SYSOptions *opts)
     /* store 1st two directory entries */
     if (sectnum == opts->rootSector)
     {
-      memcpy(entry1, buffer, DIRENT_SIZE);
-      memcpy(entry2, buffer+DIRENT_SIZE, DIRENT_SIZE);
+      memcpy(otherentry1, buffer, DIRENT_SIZE);
+      memcpy(otherentry2, buffer+DIRENT_SIZE, DIRENT_SIZE);
     }
     
     /* loop through directory entries until kernel found or last entry found */
@@ -338,14 +341,14 @@ void updateRootDir(SYSOptions *opts)
         if (memcmp(dir->dir_name, kname,11)==0)
         {
           printf("Found kernel\n");
-          memcpy(buffer, dir, DIRENT_SIZE);
-          memcpy(dir, entry1, DIRENT_SIZE);
+          memcpy(rootentry1, dir, DIRENT_SIZE);
+          memcpy(dir, otherentry1, DIRENT_SIZE);
           dirty++;
         }
         if (memcmp(dir->dir_name, dname,11)==0)
         {
           printf("Found dos\n");
-          memcpy(buffer+DIRENT_SIZE, dir, DIRENT_SIZE);
+          memcpy(rootentry2, dir, DIRENT_SIZE);
           memcpy(dir, entry2, DIRENT_SIZE);
           dirty++;
         }
@@ -361,12 +364,28 @@ void updateRootDir(SYSOptions *opts)
         printf("Error writing root directory, not updated!\n");
         return;
       }
-      dirty = 0;
     }    
 
     if (*(dir->dir_name) == '\0') /* end of directy entries reached */
         break;
   }
+  /* we need to write out the updated 1st 2 entries of the root directory */
+  if (dirty) {
+    /* read in sector */
+    if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
+    {
+      printf("Error reading root directory, system file entries not saved!\n");
+      return;
+    }
+    /* update 1st 2 entries to system files */
+    memcpy(buffer, rootentry1, DIRENT_SIZE);
+    memcpy(buffer + DIRENT_SIZE, rootentry2, DIRENT_SIZE);
+    if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 1) != 0)
+    {
+      printf("Error writing root directory, system file entries not saved!\n");
+      return;
+    }
+  }  
 }
 #endif
 
