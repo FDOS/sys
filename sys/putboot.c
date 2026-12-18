@@ -259,6 +259,22 @@ void saveDriveBackupBS(SYSOptions *opts, UBYTE *bootsector)
 
 
 
+static void setFilename(UBYTE *buffer, char const *filename)
+{
+  int i;
+  /* pad with spaces, if name.ext is less than 8.3 blanks filled with spaces */
+  memset(buffer, ' ', 11);
+  /* copy over up to 8 characters of filename and 3 characters of extension */
+  for (i = 0; *filename && (*filename != '.'); i++, filename++)
+    if (i<FNAME_SIZE) buffer[i] = (UBYTE)toupper(*filename);
+  if (*filename == '.')
+  {
+    filename++; /* skip past . */
+    for (i = 8; (i < 11) && *filename; i++, filename++)
+      buffer[i] = (UBYTE)toupper(*filename);
+  }  
+}
+
 #ifdef WITHOEMCOMPATBS
 
 /* copies ASCIIZ string to directory 83 format padded with spaces */
@@ -270,30 +286,14 @@ static void printFilename(BYTE *n)
   printf("{%s}\n", fname);
 }
 
-static void setFilename(char *buffer, char const *filename)
-{
-  int i;
-  /* pad with spaces, if name.ext is less than 8.3 blanks filled with spaces */
-  memset(buffer, ' ', 11);
-  /* copy over up to 8 characters of filename and 3 characters of extension */
-  for (i = 0; *filename && (*filename != '.'); i++, filename++)
-    if (i<FNAME_SIZE) buffer[i] = toupper(*filename);
-  if (*filename == '.')
-  {
-    filename++; /* skip past . */
-    for (i = 8; (i < 11) && *filename; i++, filename++)
-      buffer[i] = toupper(*filename);
-  }  
-}
-
 /* for FAT12/16 rearranges root directory so kernel & dos files are 1st two entries */
 void updateRootDir(SYSOptions *opts)
 {
   struct dirent *dir;
   struct lfn_entry *lfn;
   BYTE buffer[SEC_SIZE];
-  BYTE kname[FNAME_SIZE+FEXT_SIZE];
-  BYTE dname[FNAME_SIZE+FEXT_SIZE];
+  UBYTE kname[FNAME_SIZE+FEXT_SIZE];
+  UBYTE dname[FNAME_SIZE+FEXT_SIZE];
   ULONG sectnum, lastsect;
   BYTE entry1[DIRENT_SIZE], entry2[DIRENT_SIZE];
   int dirty = 0;

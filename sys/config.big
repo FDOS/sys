@@ -1,7 +1,7 @@
 /* to display extra information */
-#define DEBUG
+#define DEBUG 1
 /* to enable display of sector dumps */
-// #define DDEBUG */
+/* #define DDEBUG */
 /* include support for FAT32 file system */
 #define WITHFAT32
 /* include support for NTFS file system */
@@ -20,4 +20,6 @@
 /* OEM branded version */
 #define SYS_NAME "DOS (Extended)"
 /* Optional, files and settings for default kernel */
-// #define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
+#if 0 /* comment nesting is not an error! */
+#define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
+#endif
