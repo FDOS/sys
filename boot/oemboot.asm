@@ -398,7 +398,12 @@ ffDone:
                 ; Load the complete FAT into memory. The FAT can't be larger
                 ; than 128 kb
                 lea     bx, [FATBUF]            ; es:bx = 0:0700
+%ifdef ISFAT16
+                ; limit reading to about 29KB to avoid writing over boot code
+                mov     di, (LOADEND - LOADSEG) / 32
+%else
                 mov     di, [sectPerFat]
+%endif
                 mov     ax, word [fat_start]
                 mov     dx, word [fat_start+2]
                 call    readDisk
@@ -494,7 +499,8 @@ cluster_next:   lodsw                   ; AX = next cluster to read
 boot_error:     
 call            show
 ;               db      "Error! Hit a key to reboot.",0
-                db      "):",0
+                ; "E!" on error as in SvarDOS SYS (Bernd Boeckmann, 2025)
+                db      "E!",0
 %ifdef LOOPONERR
 jmp $
 %else
@@ -554,6 +560,8 @@ readDisk:       push    si                      ; preserve cluster #
                 call    show
                 db      ".",0
 read_next:
+				; kernel needs drive in DL
+                mov     dl, [drive]
 
 ; initialize constants
                 mov     LBA_SIZE, 10h           ; LBA packet is 16 bytes
@@ -570,7 +578,7 @@ read_next:
 %ifdef TRYLBAREAD
                 mov     ah,041h                 ;
                 mov     bx,055aah               ;
-                mov     dl, [drive]             ; BIOS drive, 0=A:, 80=C:
+                                                ; DL = BIOS drive, 0=A:, 80=C:
                 test    dl,dl                   ; don't use LBA addressing on A:
                 jz      read_normal_BIOS        ; might be a (buggy)
                                                 ; CDROM-BOOT floppy emulation

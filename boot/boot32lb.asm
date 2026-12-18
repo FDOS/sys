@@ -148,7 +148,7 @@ cont:		mov	ds, ax
 		mov	[drive], dl	; BIOS passes drive number in DL
 
 %ifndef QUIET
-		mov	si, msg_LoadFreeDOS
+		mov	si, msg_LoadDOS
 		call	print		; modifies AX BX SI
 %else ; ensure code after this still at same location
 		times 6 nop
@@ -413,11 +413,13 @@ no_incr_es:	pop	di
 
 ;-----------------------------------------------------------------------
 
-msg_LoadFreeDOS db "Loading FreeDOS ",0
+msg_LoadDOS	db "Loading DOS ",0
 
-       times 0x01ee-$+$$ db 0
+       times 0x01eb-$+$$ db 0
 
-msg_BootError	db "No "
+		; "E!" error prefix as in SvarDOS SYS (Bernd Boeckmann, 2025),
+		; so all boot sectors show E! on error
+msg_BootError	db "E! No "
 		; currently, only "kernel.sys not found" gives a message,
 		; but read errors in data or root or fat sectors do not.
 

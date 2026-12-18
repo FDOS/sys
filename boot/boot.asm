@@ -168,9 +168,12 @@ Entry:          jmp     short real_start
 
 %define fat_start       PARAMS+0x2         ; first FAT sector
 
-%define root_dir_start  PARAMS+0x6         ; first root directory sector
+;%define root_dir_start  PARAMS+0x6        ; first root directory sector
+                                            ; (now kept on the stack)
 
 %define data_start      PARAMS+0x0a        ; first data sector
+
+%define retries         PARAMS+0x0e        ; read retries before bailing out
 
 
 ;-----------------------------------------------------------------------
@@ -241,8 +244,8 @@ cont:
 
                 add     si, ax
                 adc     di, dx                  ; DI:SI = first root directory sector
-                mov     word [root_dir_start], si
-                mov     word [root_dir_start+2], di
+                push    si                      ; keep root directory start on
+                push    di                      ; the stack (saves 8 bytes)
 
                 ; Calculate how many sectors the root directory occupies.
                 mov     bx, [bsBytesPerSec]
@@ -271,9 +274,9 @@ cont:
                 ; First, read the whole root directory
                 ; into the temporary buffer.
 
-                mov     ax, word [root_dir_start]
-                mov     dx, word [root_dir_start+2]
                 pop     di                      ; mov     di, word [RootDirSecs]
+                pop     dx                      ; DX:AX = first root directory
+                pop     ax                      ; sector, pushed above
                 les     bx, [loadsegoff_60] ; es:bx = 60:0
                 call    readDisk
                 les     di, [loadsegoff_60] ; es:di = 60:0
@@ -411,14 +414,24 @@ show:           pop     si
                 jne     .do_show                ; until done
                 ret
 
+; Read retries and "E!" error message based on SvarDOS SYS
+; (Bernd Boeckmann, 2025); here each retry shows another "."
+
+read_error:     xor     ah,ah
+                int     0x13                    ; reset floppy
+                dec     byte [retries]
+                jnz     read_retry              ; try again, show a "."
+
 boot_error:     call    show
 ;                db      "Error! Hit a key to reboot.",0
-                db      "Error!",0
+                db      "E!",0
 
-                xor     ah,ah
-                int     0x13                    ; reset floppy
+                xor     ax,ax
                 int     0x16                    ; wait for a key
                 int     0x19                    ; reboot the machine
+
+                db      0                       ; spare: keeps "LBA detection"
+                                                ; at the offset SYS patches
 
 
 ;       readDisk:       Reads a number of sectors into memory.
@@ -436,7 +449,9 @@ readDisk:       push    si
                 mov     LBA_SECTOR_16,dx
                 mov     word [READADDR_SEG], es
                 mov     word [READADDR_OFF], bx
+                mov     byte [retries], 4       ; 1 read + up to 3 re-reads per call
 
+read_retry:
 %ifndef QUIET
                 call    show
                 db      ".",0
@@ -527,7 +542,7 @@ read_normal_BIOS:
 do_int13_read:                
                 mov     dl, [drive]
                 int     0x13
-                jc      boot_error              ; exit on error
+                jc      read_error              ; reset and retry on error
 
                 mov     ax, word [bsBytesPerSec]  
 

@@ -451,7 +451,16 @@ void reset_drive(int DosDrive)
   intdos(&regs, &regs);
   regs.h.ah = 0x32;
   regs.h.dl = DosDrive + 1;
+#ifdef _MSC_VER
+  {
+    /* DPB returned in DS:BX, but MSC's intdos does not restore DS */
+    struct SREGS sregs;
+    segread(&sregs);
+    intdosx(&regs, &regs, &sregs);
+  }
+#else
   intdos(&regs, &regs);
+#endif
 } /* reset_drive */
 
 int generic_block_ioctl(unsigned drive, unsigned cx, unsigned char *par)
