@@ -50,10 +50,6 @@ int main(int argc, char **argv)
     printf(msgDOS[opts.flavor]);
   }
 
-  if (opts.verbose)
-	printf("Processing boot sector...\n");
-  put_boot(&opts);
-
   if (opts.copyKernel)
   {
 	if (opts.verbose)
@@ -90,6 +86,10 @@ int main(int argc, char **argv)
     } /* copy shell */
   }
   
+  if (opts.verbose)
+	printf("Processing boot sector...\n");
+  put_boot(&opts);
+
 #ifdef USEBOOTMANAGER
   if (opts.addToBtMgr != NONE)
   {
