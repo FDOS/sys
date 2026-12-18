@@ -41,19 +41,22 @@
 #endif
 #include <stdlib.h>
 #include <ctype.h>
+#include <string.h>
 #ifndef __GNUC__
 #include <fcntl.h>
 #ifdef _MSC_VER
 #include <sys/types.h>
 #endif
 #include <sys/stat.h>
+#ifndef __TURBOC__
 #include <sys/utime.h>
 #endif
-#include <string.h>
-
-#ifndef __GNUC__
 #include <dos.h>
+#ifdef __TURBOC__
+#include <dir.h>
 #endif
+#endif /* !__GNUC__ */
+
 #define SYS_MAXPATH   260
 #include "portab.h"
 #include "algnbyte.h"
@@ -63,17 +66,19 @@
 
 #ifdef _WIN32
 #include <stdio.h>
-#include <io.h>
 #ifndef __WATCOMC__
 #include <direct.h>
 #endif
-#else
+#else /* _WIN32 */
 /* These definitions deliberately put here instead of
  * #including <stdio.h> to make executable MUCH smaller
  * using [s]printf from prf.c!
  */
 extern int VA_CDECL printf(CONST char * fmt, ...);
 extern int VA_CDECL sprintf(char * buff, CONST char * fmt, ...);
+#ifndef SEEK_END
+#define SEEK_END 2
+#endif
 
 #ifdef __GNUC__
 #include <fcntl.h>
@@ -112,11 +117,12 @@ unsigned _dos_setftime(int handle, unsigned date, unsigned time);
 unsigned _dos_getfileattr(const char *path, unsigned *attributes);
 unsigned _dos_setfileattr(const char *path, unsigned attributes);
 long filelength(int fhandle);
-#endif
+#endif /* __GNUC__ */
 
-int stat(const char *file_name, struct stat *statbuf);
+/* int stat(const char *file_name, struct stat *statbuf); ** defined in stat.h along with struct stat */
 void setDTA(UBYTE FAR *dta);  /* in diskio_d.c */
-#endif
+#endif /* _WIN32 */
+#include <io.h>
 
 
 extern BYTE pgm[]; // = "SYS";
@@ -156,7 +162,7 @@ typedef struct SYSOptions {
   BYTE dstDrive;                /* destination drive [STD SYS option] */
   int flavor;                   /* DOS variant we want to boot, default is AUTO/FD */
   DOSBootFiles kernel;          /* file name(s) and relevant data for kernel */
-  BYTE defBootDrive;            /* value stored in boot sector for drive, eg 0x0=A, 0x80=C */
+  UBYTE defBootDrive;            /* value stored in boot sector for drive, eg 0x0=A, 0x80=C */
   BOOL ignoreBIOS;              /* true to NOP out boot sector code to get drive# from BIOS */
   BOOL skipBakBSCopy;           /* true to not copy boot sector to backup boot sector */
   BOOL copyKernel;              /* true to copy kernel files */

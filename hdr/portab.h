@@ -341,7 +341,7 @@ typedef unsigned short UNICODE;
 #define STATIC
 #endif
 
-#ifdef UNIX
+#if defined(UNIX)
 typedef char FAR *ADDRESS;
 #elif _WIN32
 typedef void * ADDRESS;

@@ -209,7 +209,7 @@ BYTE FAR* allocBlock(ULONG memsize)
 /* adjust segment:offset to maintain valid, takes a pointer to a far pointer to updated */
 void normalizePtr(BYTE FAR **ptr)
 {
-  register BYTE FAR *bufptr = *ptr;
+  BYTE FAR *bufptr = *ptr;
   if (FP_OFF(bufptr) > 0x7777) /* watcom needs this in tiny model */
   {
     bufptr = MK_FP(FP_SEG(bufptr)+0x700, FP_OFF(bufptr)-0x7000);

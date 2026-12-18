@@ -105,6 +105,7 @@ typedef void (* getConfigSectionTextFn)(char *buffer, const char *bsFilename, un
 */
 void getSyslinuxConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
+  (void)drive; /* unused parameter */
   sprintf(buffer, "\n" \
     "LABEL %s\n" \
     "  BOOT %s\n" /* maybe "BSS %s\n" */ \
@@ -117,6 +118,7 @@ void getSyslinuxConfig(char *buffer, const char *bsFilename, unsigned drive)
 */
 void getFreeLdrConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
+  (void)drive; /* unused parameter */
   sprintf(buffer, "\n" \
     "[Operating Systems]\n" \
     "FreeDOS=%s\n" \
@@ -135,6 +137,7 @@ void getFreeLdrConfig(char *buffer, const char *bsFilename, unsigned drive)
 */
 void getNtldrConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
+  (void)drive; /* unused parameter */
   sprintf(buffer, "\n" \
     "%s=%s\n" \
     "\n",
@@ -264,6 +267,10 @@ BOOL writeBootLoaderEntry(SYSOptions *opts)
         fn = getGrub2Config;
         break;
       }
+    case NONE:
+      if (opts->verbose)
+        printf("No boot manager selecting, skipping addition of entry to boot manager.\n");
+      break;
   }
   if (fn != NULL)
   {

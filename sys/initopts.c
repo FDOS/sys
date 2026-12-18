@@ -557,7 +557,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   if (opts->flavor == OEM_AUTO)
   {
     /* 1st loop checking current just source path provided */
-    for (argno = 0; argno < DOSFLAVORS; argno++)
+    for (argno = 0; argno < (int)DOSFLAVORS; argno++)
     {
       /* look for existing file matching kernel filename */
       sprintf(srcFile, "%s%s", opts->srcDrive, bootFiles[argno].kernel);
@@ -580,7 +580,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
     /* if no match, and source just drive, try root */
     if ( (opts->flavor == OEM_AUTO) && (!opts->srcDrive[2]) )
     {
-      for (argno = 0; argno < DOSFLAVORS; argno++)
+      for (argno = 0; argno < (int)DOSFLAVORS; argno++)
       {
         /* look for existing file matching kernel filename */
         sprintf(srcFile, "%s\\%s", opts->srcDrive, bootFiles[argno].kernel);
@@ -623,7 +623,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
 
   /* if bios drive to store in boot sector not set and not floppy set to 1st hd */
   if (!userBootDrive && (opts->dstDrive >= 2))
-    opts->defBootDrive = 0x80;
+    opts->defBootDrive = 0x80u;
   /* else opts->defBootDrive = 0x0; the 1st floppy */
 
   
