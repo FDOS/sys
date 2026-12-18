@@ -286,106 +286,105 @@ static void printFilename(BYTE *n)
   printf("{%s}\n", fname);
 }
 
+/* Find the directory entry (in root directory) for the 8.3 name fname 
+ * (passed as space padded, FCB style so matches on disk format) and swap
+ * it with root directory entry number at given ndx (0 or 1).
+ * This effectively swaps whatever file pointer was in that slot with the 
+ * information for our system file.
+ * Returns 0 if done (or already in place), 1 if the file was not found,
+ * -1 on a read or write error.
+ */
+static int swapRootEntry(SYSOptions *opts, unsigned ndx, const UBYTE *fname)
+{
+  BYTE buffer[SEC_SIZE];
+  BYTE target[DIRENT_SIZE];     /* initial dir entry at ndx pre-swap */
+  BYTE found[DIRENT_SIZE];      /* the file's entry to swap with     */
+  struct dirent *dir;
+  ULONG sectnum, lastsect;
+  unsigned i, curentryNdx = 0;
+
+  /* Only indices in 1st sector are supported, as we only care about 
+     updating the 1st two entries on drive to be for the system files.
+     Store the current value we will be potentially swapping out.
+   */
+  if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
+    return -1;
+  dir = (struct dirent *)buffer + ndx;  /* dir points to start of ndx's entry */
+  if (memcmp(dir->dir_name, fname, 11) == 0 &&
+      !(dir->dir_attrib & D_VOLID))
+    return 0;                   /* already in place */
+  memcpy(target, dir, DIRENT_SIZE);
+
+  lastsect = opts->rootSector + opts->rootDirSectors;
+  for (sectnum = opts->rootSector; sectnum < lastsect; sectnum++)
+  {
+    /* on first time through we already have 1st sector read in */
+    if ((sectnum != opts->rootSector) &&
+        (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 0) != 0))
+      return -1;
+
+    for (i = 0; i < (SEC_SIZE / DIRENT_SIZE); i++, curentryNdx++)
+    {
+      dir = (struct dirent *)buffer + i;
+      if (*(dir->dir_name) == '\0')
+        return 1;               /* end of directory, not found */
+      if (*(UBYTE *)dir->dir_name == 0xE5 ||   /* deleted */
+          (dir->dir_attrib & D_VOLID))         /* label or LFN part */
+        continue;
+      /* skip if entry swapping to or not file we are looking for */
+      if (curentryNdx == ndx || memcmp(dir->dir_name, fname, 11) != 0)
+        continue;
+
+      /* match found and needs to be swapped */
+      if (opts->verbose)
+      {
+        printf("Moving root directory entry %u ", curentryNdx);
+        printFilename(dir->dir_name);
+      }
+      memcpy(found, dir, DIRENT_SIZE);     /* copy system file's entry */
+      memcpy(dir, target, DIRENT_SIZE);    /* overwrite with old entry ndx value */
+
+      /* if both in same sector skip this, otherwise need to save current
+         sector's updated data and re-read the 1st sector */
+      if (sectnum != opts->rootSector)
+      {
+        if (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 1) != 0)
+          return -1;
+        if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
+          return -1;
+      }
+      /* save the file's entry into slot ndx of the first sector */
+      memcpy((struct dirent *)buffer + ndx, found, DIRENT_SIZE);
+      return MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 1) ? -1 : 0;
+    }
+  }
+  return 1;
+}
+
 /* for FAT12/16 rearranges root directory so kernel & dos files are 1st two entries */
 void updateRootDir(SYSOptions *opts)
 {
-  struct dirent *dir;
-  struct lfn_entry *lfn;
-  BYTE buffer[SEC_SIZE];
   UBYTE kname[FNAME_SIZE+FEXT_SIZE];
   UBYTE dname[FNAME_SIZE+FEXT_SIZE];
-  ULONG sectnum, lastsect;
-  BYTE rootentry1[DIRENT_SIZE], rootentry2[DIRENT_SIZE];
-  BYTE otherentry1[DIRENT_SIZE], otherentry2[DIRENT_SIZE];
-  int dirty = 0;
   
+  /* We update BIOS and DOS files separately as entries may be in 
+     different sectors, so simplifies moving just looking for 1 at a time */
+
   /* convert ASCIIZ 8.3 format to 83 space filled format same as dirent */
-  printf("[%s and %s]\n", opts->kernel.kernel, opts->kernel.dos);
   setFilename(kname, opts->kernel.kernel);
-  setFilename(dname, opts->kernel.dos);
-  
-  /* loop through all root dir sectors */
-  lastsect = opts->rootSector + opts->rootDirSectors;
-  memset(rootentry1, 0, DIRENT_SIZE);
-  memset(rootentry2, 0, DIRENT_SIZE);
-  for (sectnum = opts->rootSector; !dirty && (sectnum < lastsect); sectnum++)
+  if (opts->verbose)
+    printf("Root directory: putting %s first\n", opts->kernel.kernel);
+
+  /* kernel (BIOS) file first, then the DOS file: if the first swap moved
+     the DOS file, the second search still finds it at its new place */
+  if (swapRootEntry(opts, 0, kname) < 0)
+    printf("Error updating root directory, system files may not be first!\n");
+  else if (opts->kernel.dos != NULL && *opts->kernel.dos)
   {
-    /* read in sector */
-    if (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 0) != 0)
-    {
-      printf("Error reading root directory, not updated!\n");
-      return;
-    }
-    
-    /* store 1st two directory entries */
-    if (sectnum == opts->rootSector)
-    {
-      memcpy(otherentry1, buffer, DIRENT_SIZE);
-      memcpy(otherentry2, buffer+DIRENT_SIZE, DIRENT_SIZE);
-    }
-    
-    /* loop through directory entries until kernel found or last entry found */
-    for (dir = (struct dirent *)buffer; dir < (struct dirent *)(buffer + SEC_SIZE); dir++)
-    {
-      if (*(dir->dir_name) == '\0') /* end of directy entries reached */
-        break;
-
-      lfn = (struct lfn_entry *)dir;
-      if (lfn->lfn_attrib == D_LFN)
-      {
-        printf("lfn id:%u\n", lfn->lfn_id & (~0x40));
-      }
-      else
-      {
-        /* swap directory entries if kernel/dos files found */
-        if (memcmp(dir->dir_name, kname,11)==0)
-        {
-          printf("Found kernel\n");
-          memcpy(rootentry1, dir, DIRENT_SIZE);
-          memcpy(dir, otherentry1, DIRENT_SIZE);
-          dirty++;
-        }
-        if (memcmp(dir->dir_name, dname,11)==0)
-        {
-          printf("Found dos\n");
-          memcpy(rootentry2, dir, DIRENT_SIZE);
-          memcpy(dir, entry2, DIRENT_SIZE);
-          dirty++;
-        }
-        printFilename(dir->dir_name);
-      }
-    }
-
-    /* write sector if changed */
-    if (dirty)
-    {
-      if (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 1) != 0)
-      {
-        printf("Error writing root directory, not updated!\n");
-        return;
-      }
-    }    
-
-    if (*(dir->dir_name) == '\0') /* end of directy entries reached */
-        break;
+    setFilename(dname, opts->kernel.dos);
+    if (swapRootEntry(opts, 1, dname) < 0)
+      printf("Error updating root directory, system files may not be first!\n");
   }
-  /* we need to write out the updated 1st 2 entries of the root directory */
-  if (dirty) {
-    /* read in sector */
-    if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
-    {
-      printf("Error reading root directory, system file entries not saved!\n");
-      return;
-    }
-    /* update 1st 2 entries to system files */
-    memcpy(buffer, rootentry1, DIRENT_SIZE);
-    memcpy(buffer + DIRENT_SIZE, rootentry2, DIRENT_SIZE);
-    if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 1) != 0)
-    {
-      printf("Error writing root directory, system file entries not saved!\n");
-      return;
-    }
-  }  
 }
 #endif
 
