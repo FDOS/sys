@@ -33,6 +33,14 @@
 
 #include "diskio.h"
 
+
+#if defined(_MSC_VER) && (_MSC_VER < 900)
+#define UNUSED(x)
+#else
+#define UNUSED(x) (void)(x)
+#endif
+
+
 #ifdef _WIN32
 typedef unsigned long FileAttributes;
 #else
@@ -105,7 +113,7 @@ typedef void (* getConfigSectionTextFn)(char *buffer, const char *bsFilename, un
 */
 void getSyslinuxConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
-  (void)drive; /* unused parameter */
+  UNUSED(drive);
   sprintf(buffer, "\n" \
     "LABEL %s\n" \
     "  BOOT %s\n" /* maybe "BSS %s\n" */ \
@@ -118,7 +126,7 @@ void getSyslinuxConfig(char *buffer, const char *bsFilename, unsigned drive)
 */
 void getFreeLdrConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
-  (void)drive; /* unused parameter */
+  UNUSED(drive);
   sprintf(buffer, "\n" \
     "[Operating Systems]\n" \
     "FreeDOS=%s\n" \
@@ -137,7 +145,7 @@ void getFreeLdrConfig(char *buffer, const char *bsFilename, unsigned drive)
 */
 void getNtldrConfig(char *buffer, const char *bsFilename, unsigned drive)
 {
-  (void)drive; /* unused parameter */
+  UNUSED(drive);
   sprintf(buffer, "\n" \
     "%s=%s\n" \
     "\n",
