@@ -39,7 +39,6 @@
 #endif
 #endif
 
-#define COPY_SIZE       0x4000
 
 
 #ifdef _WIN32
