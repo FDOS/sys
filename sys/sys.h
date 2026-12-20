@@ -153,6 +153,7 @@ typedef struct DOSBootFiles {
                          /* or offset to jump into kernel for oem compat bs */
   BOOL         stdbs;    /* use FD boot sector (T) or oem compat one (F) */
   LONG         minsize;  /* smallest dos file can be and be valid, 0=existance optional */
+  CONST char  *keyword;  /* NULL, or text the end of the kernel file must contain */
 } DOSBootFiles;
 extern DOSBootFiles bootFiles[];
 extern CONST char * msgDOS[];
@@ -204,6 +205,8 @@ void dumpBS(SYSOptions *opts);
 
 /* copies file (path+filename specified by srcFile) to drive:\filename */
 BOOL copy(SYSOptions *opts, const BYTE *source, COUNT drive, const BYTE * filename);
+#define COPY_SIZE       0x4000
+extern BYTE copybuffer[COPY_SIZE];  /* copy.c's buffer, also used by putboot.c */
 
 /* adds basic entry to boot manager configuration file */
 BOOL writeBootLoaderEntry(SYSOptions *opts);

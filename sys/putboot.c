@@ -35,6 +35,9 @@
 #include "fat32chs.h"
 #include "fat32lba.h"
 #endif
+#ifdef WITHEXFAT
+#include "exfat.h"
+#endif
 #ifdef WITHOEMCOMPATBS
 #include "oemfat12.h"
 #include "oemfat16.h"
@@ -161,7 +164,8 @@ static void read_write_BS_file(const char *bsFile, UBYTE *bootsector, readWriteM
 #endif
 
     /* open boot sector file */
-    if (mode) /* write mode, create if not exists but don't truncate so only 1st SEC_SIZE bytes overwritten */
+    if (mode == write_bs) 
+      /* create if not exists but don't truncate so only 1st SEC_SIZE bytes overwritten */
       fd = open(bsFile, O_WRONLY | O_CREAT | O_BINARY, S_IREAD | S_IWRITE);
     else /* read mode, file must exist */
     /* open boot sector file, it must exists */
@@ -174,7 +178,7 @@ static void read_write_BS_file(const char *bsFile, UBYTE *bootsector, readWriteM
     /* read/write only SEC_SIZE bytes to support reading/writing from both
        boot sector files and raw disk images
     */
-    if ((mode?write(fd, bootsector, SEC_SIZE):read(fd, bootsector, SEC_SIZE)) != SEC_SIZE)
+    if (((mode == write_bs)?write(fd, bootsector, SEC_SIZE):read(fd, bootsector, SEC_SIZE)) != SEC_SIZE)
     {
       printf("%s: failed to %s %u bytes from %s\n", pgm, mode?"write":"read", SEC_SIZE, bsFile);
       close(fd);
@@ -210,11 +214,10 @@ void read_write_BS_drive(unsigned drive, UBYTE *bootsector, readWriteMode mode, 
   /* obtain exclusive access to drive */
   lockDrive(drive);
 
-  /* suggestion: allow reading from a boot sector or image file here */
   /* read/write bootsector to drive */
-  if (MyAbsReadWrite(drive, 1, sector, bootsector, mode?1:0) != 0)
+  if (MyAbsReadWrite(drive, 1, sector, bootsector, (mode==write_bs)?1:0) != 0)
   {
-    printf("%s: failed to %s sector %lu on drive %c:\n", pgm, mode?"write":"read", sector, drive + 'A');
+    printf("%s: failed to %s sector %lu on drive %c:\n", pgm, (mode==write_bs)?"write":"read", sector, drive + 'A');
     exit(1);
   }
 
@@ -277,7 +280,7 @@ static void setFilename(UBYTE *buffer, char const *filename)
 
 #ifdef WITHOEMCOMPATBS
 
-/* copies ASCIIZ string to directory 83 format padded with spaces */
+/* prints a string in 83 format padded with spaces */
 static void printFilename(BYTE *n)
 {
   BYTE fname[12];
@@ -286,104 +289,391 @@ static void printFilename(BYTE *n)
   printf("{%s}\n", fname);
 }
 
-/* Find the directory entry (in root directory) for the 8.3 name fname 
- * (passed as space padded, FCB style so matches on disk format) and swap
- * it with root directory entry number at given ndx (0 or 1).
- * This effectively swaps whatever file pointer was in that slot with the 
- * information for our system file.
- * Returns 0 if done (or already in place), 1 if the file was not found,
- * -1 on a read or write error.
+/* Root directory access one entry at a time through a one sector cache,
+   so the whole root directory need not be in memory.
  */
-static int swapRootEntry(SYSOptions *opts, unsigned ndx, const UBYTE *fname)
+static struct {
+  BYTE buf[SEC_SIZE];
+  ULONG sect;                   /* sector number in buf, 0 = none */
+  BOOL dirty;
+} dircache;
+
+#define ENTRIES_PER_SECT (SEC_SIZE / DIRENT_SIZE)  /* 512 / 32 = 16 */
+
+static int cacheFlush(SYSOptions *opts)
 {
-  BYTE buffer[SEC_SIZE];
-  BYTE target[DIRENT_SIZE];     /* initial dir entry at ndx pre-swap */
-  BYTE found[DIRENT_SIZE];      /* the file's entry to swap with     */
-  struct dirent *dir;
-  ULONG sectnum, lastsect;
-  unsigned i, curentryNdx = 0;
-
-  /* Only indices in 1st sector are supported, as we only care about 
-     updating the 1st two entries on drive to be for the system files.
-     Store the current value we will be potentially swapping out.
-   */
-  if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
-    return -1;
-  dir = (struct dirent *)buffer + ndx;  /* dir points to start of ndx's entry */
-  if (memcmp(dir->dir_name, fname, 11) == 0 &&
-      !(dir->dir_attrib & D_VOLID))
-    return 0;                   /* already in place */
-  memcpy(target, dir, DIRENT_SIZE);
-
-  lastsect = opts->rootSector + opts->rootDirSectors;
-  for (sectnum = opts->rootSector; sectnum < lastsect; sectnum++)
+  if (dircache.dirty)
   {
-    /* on first time through we already have 1st sector read in */
-    if ((sectnum != opts->rootSector) &&
-        (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 0) != 0))
+    if (MyAbsReadWrite(opts->dstDrive, 1, dircache.sect, dircache.buf, 1) != 0)
       return -1;
+    dircache.dirty = FALSE;
+  }
+  return 0;
+}
 
-    for (i = 0; i < (SEC_SIZE / DIRENT_SIZE); i++, curentryNdx++)
+/* returns pointer to root directory entry ndx in the cache, NULL on error 
+   if ndx is not in cache then flushes cache and loads new root directory sector
+ */
+static struct dirent *cachedEntry(SYSOptions *opts, unsigned ndx)
+{
+  ULONG sect = opts->rootSector + (ndx / ENTRIES_PER_SECT); /* determine sector that holds this ndx */
+  if (sect != dircache.sect)  /* if not our currently cached one, then flush and load it */
+  {
+    if ((cacheFlush(opts) != 0) || (MyAbsReadWrite(opts->dstDrive, 1, sect, dircache.buf, 0) != 0))
     {
-      dir = (struct dirent *)buffer + i;
-      if (*(dir->dir_name) == '\0')
-        return 1;               /* end of directory, not found */
-      if (*(UBYTE *)dir->dir_name == 0xE5 ||   /* deleted */
-          (dir->dir_attrib & D_VOLID))         /* label or LFN part */
-        continue;
-      /* skip if entry swapping to or not file we are looking for */
-      if (curentryNdx == ndx || memcmp(dir->dir_name, fname, 11) != 0)
-        continue;
+      /* error writing changes or reading sectory with entry */
+      dircache.sect = 0;
+      return NULL;
+    }
+    dircache.sect = sect;
+    /* dircache.dirty = FALSE; done in flush since only 1 cache buffer */
+  }
+  return (struct dirent *)dircache.buf + (ndx % ENTRIES_PER_SECT);
+}
 
-      /* match found and needs to be swapped */
-      if (opts->verbose)
-      {
-        printf("Moving root directory entry %u ", curentryNdx);
-        printFilename(dir->dir_name);
-      }
-      memcpy(found, dir, DIRENT_SIZE);     /* copy system file's entry */
-      memcpy(dir, target, DIRENT_SIZE);    /* overwrite with old entry ndx value */
+/* copy entry src over entry dst (both root directory indices, 0=first) 
+   Warning: will overwrite without checking dstNdx and does not mark freed srcNdx
+ */
+static int rootDirCopy(SYSOptions *opts, unsigned dstNdx, unsigned srcNdx)
+{
+  BYTE tmp[DIRENT_SIZE];
+  struct dirent *dir;
+  if ((dir = cachedEntry(opts, srcNdx)) == NULL)
+    return -1;
+  memcpy(tmp, dir, DIRENT_SIZE);
+  if ((dir = cachedEntry(opts, dstNdx)) == NULL)
+    return -1;
+  memcpy(dir, tmp, DIRENT_SIZE);
+  dircache.dirty = TRUE;
+  return 0;
+}
 
-      /* if both in same sector skip this, otherwise need to save current
-         sector's updated data and re-read the 1st sector */
-      if (sectnum != opts->rootSector)
+/* mark root directory entry ndx deleted */
+static int rootDirDelete(SYSOptions *opts, unsigned ndx)
+{
+  struct dirent *dir;
+  if ((dir = cachedEntry(opts, ndx)) == NULL)
+    return -1;
+  *(UBYTE *)dir->dir_name = (UBYTE)EXT_DELETED;
+  dircache.dirty = TRUE;
+  return 0;
+}
+
+#define IS_DELETED(d)      (*(UBYTE *)(d)->dir_name == (UBYTE)EXT_DELETED)
+#define IS_LFN(d)          ((d)->dir_attrib == D_LFN && !IS_DELETED(d))
+#define IS_VOLUME_LABEL(d) ((d)->dir_attrib & D_VOLID)
+
+/* Index of the file entry (not deleted, LFN part or label) whose 8.3 name
+   is fname, searching from index start up to end; 
+   Returns 0 if found, -1 if not found, -2 on a read error.
+   Warning: sfNdx, lfnNdx, and dir values are unspecified unless returns 0
+ */
+static int rootDirEntry(SYSOptions *opts, unsigned start, const UBYTE *fname, 
+                        unsigned *sfnNdx, unsigned *lfnNdx, struct dirent *entry)
+{
+  struct dirent *dir;
+  unsigned i;
+  unsigned stop = opts->rootDirSectors * ENTRIES_PER_SECT; /* max possible */
+  for (i = start; i < stop; i++)
+  {
+    if ((dir = cachedEntry(opts, i)) == NULL)
+      return -2; /* error reading */
+      
+    if (*(dir->dir_name) == '\0')
+      break; /* end of directory, fname not found */
+      
+    if (IS_DELETED(dir) || IS_VOLUME_LABEL(dir))
+      continue; /* ignore entry and proceed to next */
+      
+    if (memcmp(dir->dir_name, fname, 11) == 0) 
+    {
+      /* save entry */
+      if (entry) memcpy(entry, dir, DIRENT_SIZE);
+
+      /* we know our SFN index, now traverse backwards to see if LFN indices */
+      if (sfnNdx) *sfnNdx = i;
+      for ( ; i > 0; i--)
       {
-        if (MyAbsReadWrite(opts->dstDrive, 1, sectnum, buffer, 1) != 0)
-          return -1;
-        if (MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 0) != 0)
-          return -1;
+        if ((dir = cachedEntry(opts, i-1)) == NULL)
+          return -2; /* error reading */
+        if (!IS_LFN(dir)) break;
       }
-      /* save the file's entry into slot ndx of the first sector */
-      memcpy((struct dirent *)buffer + ndx, found, DIRENT_SIZE);
-      return MyAbsReadWrite(opts->dstDrive, 1, opts->rootSector, buffer, 1) ? -1 : 0;
+      if (lfnNdx) *lfnNdx = i;
+      
+      return 0;
     }
   }
+  return -1;
+}
+
+/* returns how many directory entries a file uses */
+static int rootDirEntriesCount(SYSOptions *opts, unsigned start)
+{
+  struct dirent *dir;
+  unsigned i;
+  unsigned stop = opts->rootDirSectors * ENTRIES_PER_SECT; /* max possible */
+  for (i = start; i < stop; i++)
+  {
+    if ((dir = cachedEntry(opts, i)) == NULL)
+      return -2; /* error reading */
+      
+    if (!IS_LFN(dir)) break;
+  }
+  return (i - start) + 1; /* there is always at least 1 entry */
+}
+
+
+/* we copy the system file's directory entries when checking and note
+   their old spots so we can mark free, we then see how many spots we
+   need for the file(s) currently in the 1st two entries, and mark 
+   if we need to flag as free additional entries after moving them.
+ */
+static struct dirent system_file_entry[2];
+static struct {
+  unsigned origsystemndx[2]; /* start index to mark directory entry as free */
+  unsigned tofreecount[2];   /* how many consecutive entries to mark free */
+  unsigned moveto[2];        /* where to place directory entries */
+  unsigned movecount[2];     /* how many consecutive entries to move */
+  unsigned vacate;           /* entries 0..vacate-1 are moved or freed, 0 = nothing to do */
+} indices = { 0 };
+
+/* index of system file n's SFN entry */
+#define SFN_NDX(n) (indices.origsystemndx[n] + indices.tofreecount[n] - 1)
+
+
+/* find SFN entry for fname (assumed FCB 83 format), 
+   returns 0 and sets ndx >= 0 if found
+   returns -1 if not found, -2 on error reading
+ */
+static int getDirectoryInfo(SYSOptions *opts, const UBYTE *fname, unsigned ndx)
+{
+  unsigned sfnNdx;
+  unsigned lfnNdx;
+  int ret = rootDirEntry(opts, 0, fname, &sfnNdx, &lfnNdx, system_file_entry+ndx);
+  if (ret != 0) return ret;
+
+  indices.origsystemndx[ndx] = lfnNdx;
+  indices.tofreecount[ndx] = sfnNdx - lfnNdx + 1;
+  return 0;
+}
+
+/* returns first matching entry for count consecutive free entries, -1 if none, -2 read error */
+static long findFreeEntries(SYSOptions *opts, unsigned startNdx, unsigned count)
+{
+  struct dirent *dir;
+  unsigned i;
+  unsigned freeNdxCount = 0;
+  unsigned stop = opts->rootDirSectors * ENTRIES_PER_SECT; /* max possible */
+  for (i = startNdx; i < stop; i++)
+  {
+    if ((dir = cachedEntry(opts, i)) == NULL)
+      return -2; /* error reading */
+      
+    if (*(dir->dir_name) == '\0')
+    {
+      /* end of directory, all entries from here on are unused, so enough
+         if the free entries just before it plus the rest are enough */
+      if (freeNdxCount + (stop - i) >= count) return (long)(i - freeNdxCount);
+      break; /* nope, no go */
+    }
+      
+    if (IS_DELETED(dir))
+    {
+      freeNdxCount++;
+      if (freeNdxCount >= count) return (long)(i + 1 - count);
+    } 
+    else 
+    {
+      freeNdxCount = 0;
+    }    
+  }
+  return -1; /* none found */
+}
+
+/* Fills in plan for making the kernel (BIOS) file root directory entry 0
+ * and the DOS file (dname, NULL if none) entry 1.  Returns 0 if it can be
+ * done, 1 if not (message shown), -1 on a disk error.
+ */
+static int verifyRootDirFixupPossible(SYSOptions *opts, const UBYTE *kname, const UBYTE *dname)
+{
+  struct dirent *dir;
+  unsigned n, count, last;
+  long ndx;
+  int ret;
+
+  /* we need to lookup the kernel and dos file names to find where they are in the
+     root directory (indices).
+     we need to determine how many initial entries need moving (1,2,+) corresponding
+     to if we have a LFN filenames along with SFN entries or not
+   */
+
+  if ((ret = getDirectoryInfo(opts, kname, 0)) == 0 && dname != NULL)
+    ret = getDirectoryInfo(opts, dname, 1);
+  if (ret == -1)
+    printf("%s: %s not found in root directory\n", pgm,
+           indices.tofreecount[0] ? opts->kernel.dos : opts->kernel.kernel);
+  if (ret != 0) return (ret == -1)?1:-1;
+
+  /* already in place, nothing to do (vacate stays 0) */
+  if ((SFN_NDX(0) == 0) && ((dname == NULL) || (SFN_NDX(1) == 1)))
+    return 0;
+
+  /* figure out how many free entries we need, then find them; the file in
+     entry 0 and, if it is a single entry and we have a dos file, the one in
+     entry 1.  A deleted entry or a system file itself does not move, it is
+     overwritten or freed */
+  for (n = 0; (n < 2) && ((n == 0) || ((indices.vacate == 1) && (dname != NULL))); n++)
+  {
+    if ((ret = rootDirEntriesCount(opts, n)) < 0) return -1;
+    count = (unsigned)ret;
+    last = n + count - 1;
+    if ((dir = cachedEntry(opts, last)) == NULL) return -1;
+    if (!IS_DELETED(dir) && (*(dir->dir_name) != '\0') && (last != SFN_NDX(0)) &&
+        ((dname == NULL) || (last != SFN_NDX(1))))
+      indices.movecount[n] = count;
+    indices.vacate = last + 1;
+  }
+
+  /* now find movecount free spots if > 1, if only 1 then we will just swap */
+  if ((indices.movecount[0] == 1) && (indices.origsystemndx[0] >= indices.vacate))
+  {
+    indices.moveto[0] = indices.origsystemndx[0];  /* swap kernel with whatever in entry 0 */
+  }
+  /* dos filename entry to move, we are a single file, dos filename not already in place */
+  if ((dname != NULL) && (indices.movecount[1] == 1) && (indices.origsystemndx[1] >= indices.vacate))
+  {
+    indices.moveto[1] = indices.origsystemndx[1]; /* swap dos with whatever in entry 1 */
+  }
+   
+  /* find out new locations (after the entries we vacate) for any not swapped */
+  if (indices.movecount[0] && !indices.moveto[0])
+  {
+    ndx = findFreeEntries(opts, indices.vacate, indices.movecount[0]);
+    if (ndx == -2) return -1;
+    if (ndx < 0) goto nospace;
+    indices.moveto[0] = (unsigned)ndx;
+  }
+  if (indices.movecount[1] && !indices.moveto[1])
+  {
+    /* past the entries the 1st one is moved to, so they don't overlap */
+    n = indices.vacate;
+    if (indices.movecount[0] && (indices.moveto[0] != indices.origsystemndx[0]))
+      n = indices.moveto[0] + indices.movecount[0];
+    ndx = findFreeEntries(opts, n, indices.movecount[1]);
+    if (ndx == -2) return -1;
+    if (ndx < 0) goto nospace;
+    indices.moveto[1] = (unsigned)ndx;
+  }
+  
+  return 0;
+
+nospace:
+  printf("%s: not enough free root directory entries to put the system files first\n", pgm);
   return 1;
 }
 
-/* for FAT12/16 rearranges root directory so kernel & dos files are 1st two entries */
-void updateRootDir(SYSOptions *opts)
+/* Does the moving of directory entries
+   Kernel and optional DOS entries are in dos_system_entries already
+   origsystemndx has the directory entries we are moving from and need to free
+   tofreecount is how many entries to mark unused
+   moveto is where the displaced entries are being moved to
+   movecount is how many entries to move
+   Returns 0 on success, -1 on a disk error. */
+static int reorderRootDir(SYSOptions *opts)
+{
+  struct dirent *dir;
+  unsigned stop = opts->rootDirSectors * ENTRIES_PER_SECT; /* max possible */
+  unsigned i, n, nfiles;
+  BOOL atend;
+
+  if (indices.vacate == 0)
+    return 0; /* already in place */
+  nfiles = indices.tofreecount[1] ? 2 : 1; /* kernel and dos file, or kernel only */
+
+  /* first we need to delete system entries, in case we are moving there (swapping) */
+  for (n = 0; n < nfiles; n++)
+    for (i = 0; i < indices.tofreecount[n]; i++)
+      if (rootDirDelete(opts, indices.origsystemndx[n] + i) != 0) return -1;
+
+  /* then actually move the entries out of the way */
+  for (n = 0; n < 2; n++)
+  {
+    if (indices.movecount[n] == 0) continue;
+    if (opts->verbose)
+      printf("Moving root directory entries %u-%u to %u-%u\n", n, n + indices.movecount[n] - 1,
+             indices.moveto[n], indices.moveto[n] + indices.movecount[n] - 1);
+    /* moving past the end of directory? then mark new end after them */
+    if ((dir = cachedEntry(opts, indices.moveto[n] + indices.movecount[n] - 1)) == NULL) return -1;
+    atend = (*(dir->dir_name) == '\0');
+    for (i = 0; i < indices.movecount[n]; i++)
+      if (rootDirCopy(opts, indices.moveto[n] + i /*dstNdx*/, n + i /*srcNdx*/) != 0) return -1;
+    if (atend && (indices.moveto[n] + indices.movecount[n] < stop))
+    {
+      if ((dir = cachedEntry(opts, indices.moveto[n] + indices.movecount[n])) == NULL) return -1;
+      *(dir->dir_name) = '\0';
+      dircache.dirty = TRUE;
+    }
+  }
+
+  /* delete any extra entries we moved, 1st two are over written so don't matter */
+  for (i = nfiles; i < indices.vacate; i++)
+    if (rootDirDelete(opts, i) != 0) return -1;
+
+  /* and finally save the system entries */
+  if ((dir = cachedEntry(opts, 0)) == NULL) return -1;
+  for (n = 0; n < nfiles; n++)
+  {
+    if (opts->verbose)
+    {
+      printf("Moving root directory entry %u to %u ", SFN_NDX(n), n);
+      printFilename(system_file_entry[n].dir_name);
+    }
+    memcpy(dir + n, system_file_entry + n, DIRENT_SIZE);
+  }
+  dircache.dirty = TRUE;
+  return cacheFlush(opts);
+}
+
+/* For FAT12/16 with an OEM (MS/PC-DOS style) boot sector the kernel and
+   DOS files must be the first two root directory entries. */
+#define NEED_DIR_UPDATE(o) (((o)->fs == FAT12 || (o)->fs == FAT16) && \
+                            !(o)->kernel.stdbs && !(o)->altBSCode)
+
+/* checks, before anything is written, that the root directory can be
+   reordered; exits if not */
+static void verifyRootDirFixupPossibleOrExit(SYSOptions *opts)
 {
   UBYTE kname[FNAME_SIZE+FEXT_SIZE];
   UBYTE dname[FNAME_SIZE+FEXT_SIZE];
-  
-  /* We update BIOS and DOS files separately as entries may be in 
-     different sectors, so simplifies moving just looking for 1 at a time */
+  BOOL hasdos = (opts->kernel.dos != NULL && *opts->kernel.dos);
+  int ret;
 
   /* convert ASCIIZ 8.3 format to 83 space filled format same as dirent */
   setFilename(kname, opts->kernel.kernel);
+  if (hasdos)
+    setFilename(dname, opts->kernel.dos);
+
+  dircache.sect = 0;
+  dircache.dirty = FALSE;
+  ret = verifyRootDirFixupPossible(opts, kname, hasdos ? dname : NULL);
+  if (ret != 0)
+  {
+    if (ret < 0)
+      printf("%s: error reading root directory\n", pgm);
+    printf("Boot sector not written, root directory not changed.\n");
+    exit(1);
+  }
+}
+
+/* rearranges root directory so kernel & dos files are 1st two entries */
+static void updateRootDir(SYSOptions *opts)
+{
   if (opts->verbose)
     printf("Root directory: putting %s first\n", opts->kernel.kernel);
-
-  /* kernel (BIOS) file first, then the DOS file: if the first swap moved
-     the DOS file, the second search still finds it at its new place */
-  if (swapRootEntry(opts, 0, kname) < 0)
-    printf("Error updating root directory, system files may not be first!\n");
-  else if (opts->kernel.dos != NULL && *opts->kernel.dos)
+  if (reorderRootDir(opts) != 0)
   {
-    setFilename(dname, opts->kernel.dos);
-    if (swapRootEntry(opts, 1, dname) < 0)
-      printf("Error updating root directory, system files may not be first!\n");
+    printf("Error updating root directory, system files are not first!\n");
+    exit(1);
   }
 }
 #endif
@@ -431,8 +721,10 @@ void correct_bpb(FileSystem fs, unsigned drive, struct bootsectortype *oldboot, 
 
 unsigned smallfat32;
 
-/* reads in current (old) boot sector, determine filesystem, and update CHS portion of BPB */
-FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
+/* determine filesystem from the BPB of boot sector bootsector, and where
+   the root directory is (sets opts->rootSector and opts->rootDirSectors);
+   exits if sector size or number of clusters is not supported */
+static FileSystem get_fs_info(SYSOptions *opts, UBYTE *bootsector)
 {
 #ifdef WITHFAT32
   struct bootsectortype32 *bs32;
@@ -440,23 +732,8 @@ FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
   struct bootsectortype *bs;
   FileSystem fs;
 
-  if (opts->verbose)
-  {
-    printf("Reading current bootsector from drive %c:\n", opts->dstDrive + 'A');
-  }
-
-  /* get current boot sector */
-  readDriveBS(opts->dstDrive, oldboot);
-
-  /* backup original boot sector when requested */
-  if (opts->bsFileOrig)
-  {
-    printf("Backing up current boot sector to %s\n", opts->bsFileOrig);
-    saveBS(opts->bsFileOrig, oldboot);
-  }
-
   /* alias bs structure to our sector buffer */
-  bs = (struct bootsectortype *)oldboot;
+  bs = (struct bootsectortype *)bootsector;
 
   if (bs->bsBytesPerSec != SEC_SIZE)
   {
@@ -506,11 +783,587 @@ FileSystem get_old_bs(SYSOptions *opts, UBYTE *oldboot)
     }
   }
 
-  correct_bpb(fs, opts->dstDrive, bs, opts->verbose);
-
-
   return fs;
 }
+
+/* the drive's current (old) boot sector, read once by read_old_bs */
+static UBYTE oldBS[SEC_SIZE];
+static BOOL oldBSRead = FALSE;
+
+/* returns the drive's current (old) boot sector; only the first call reads
+   it from the drive and determines filesystem and where the root directory
+   is (opts->fs, opts->rootSector, opts->rootDirSectors).
+   Note: get_old_bs updates the CHS portion of its BPB in place, and it is
+   not read again after the new boot sector is written. */
+static UBYTE *read_old_bs(SYSOptions *opts)
+{
+  if (!oldBSRead)
+  {
+    if (opts->verbose)
+    {
+      printf("Reading current bootsector from drive %c:\n", opts->dstDrive + 'A');
+    }
+
+    /* get current boot sector */
+    readDriveBS(opts->dstDrive, oldBS);
+    oldBSRead = TRUE;
+
+    /* determine filesystem and where root directory is */
+    opts->fs = get_fs_info(opts, oldBS);
+  }
+  return oldBS;
+}
+
+/* reads in current (old) boot sector, determine filesystem, and update CHS portion of BPB */
+UBYTE *get_old_bs(SYSOptions *opts)
+{
+  UBYTE *oldboot = read_old_bs(opts);
+
+  /* backup original boot sector when requested */
+  if (opts->bsFileOrig)
+  {
+    printf("Backing up current boot sector to %s\n", opts->bsFileOrig);
+    saveBS(opts->bsFileOrig, oldboot);
+  }
+
+  correct_bpb(opts->fs, opts->dstDrive, (struct bootsectortype *)oldboot, opts->verbose);
+
+
+  return oldboot;
+}
+
+#if defined(WITHOEMCOMPATBS) && defined(RELOCATECLUSTERS)
+
+/* FAT12/16 cluster relocation
+
+   MS-DOS and PC-DOS 3.x and 4 loaders expect the kernel (BIOS) file's
+   data to begin at cluster 2, the start of the data area; this places the
+   start of the file there when it is elsewhere.  It works on whole clusters
+   through the FAT (as FAT is cluster based and not sector based, this 
+   simplifies it some).  A few disks that moving by single sectors could fix
+   will warn (and not boot), but the system is still transferred.
+   We skip relocating on later kernels as an error during cluster moving
+   could cause corruption and no longer needed, but will work if done.
+   
+   The MSLOAD protocol needs the 1st 3 (or 4 on later kernels) sectors
+   to be contiguous and for versions before 5 must begin at cluster 2.
+   We relocate 4 clusters so regardless of cluster size at least 4 sectors
+   in a row begin at cluster 2.
+ */
+#define RELOC_CLUSTERS 4
+
+static struct {
+  ULONG fatStart;               /* sector of the 1st FAT */
+  ULONG fatSecs;                /* sectors per FAT */
+  ULONG dataStart;              /* sector of cluster 2 */
+  unsigned nfats;               /* FAT copies, all are updated */
+  unsigned spc;                 /* sectors per cluster */
+  unsigned maxClus;             /* highest cluster number */
+  unsigned bad;                 /* bad cluster mark, 0xFF7 or 0xFFF7 (and up = end of chain) */
+} fatinfo;
+
+#define CLUSTER_SECTOR(c) (fatinfo.dataStart + (ULONG)((c) - 2) * fatinfo.spc)
+
+/* one sector FAT cache, written back to every FAT copy */
+static struct {
+  BYTE buf[SEC_SIZE];
+  ULONG sect;                   /* sector within the FAT, valid if valid */
+  BOOL valid;
+  BOOL dirty;
+} fatcache;
+
+/* Writes the cached FAT sector to every FAT copy, if it was changed.
+   Returns 0, or -1 on a disk error.
+ */
+static int fatFlush(SYSOptions *opts)
+{
+  unsigned n;
+  if (fatcache.valid && fatcache.dirty)
+  {
+    for (n = 0; n < fatinfo.nfats; n++)
+      if (MyAbsReadWrite(opts->dstDrive, 1, fatinfo.fatStart + n * fatinfo.fatSecs + fatcache.sect,
+                         fatcache.buf, 1) != 0)
+        return -1;
+    fatcache.dirty = FALSE;
+  }
+  return 0;
+}
+
+/* Loads 1 sector of the 1st FAT which contains offset byte into
+   the sector cache (flushing any pending updates, dirty fatcache).
+   Returns a pointer into the cache of FAT offset byte, or NULL on a disk error.
+ */
+static UBYTE *fatByte(SYSOptions *opts, ULONG offset)
+{
+  ULONG sect = offset / SEC_SIZE;
+  if (!fatcache.valid || sect != fatcache.sect)
+  {
+    if ((fatFlush(opts) != 0) ||
+        (MyAbsReadWrite(opts->dstDrive, 1, fatinfo.fatStart + sect, fatcache.buf, 0) != 0))
+    {
+      fatcache.valid = FALSE;
+      return NULL;
+    }
+    fatcache.sect = sect;
+    fatcache.valid = TRUE;
+  }
+  return (UBYTE *)fatcache.buf + (unsigned)(offset % SEC_SIZE);
+}
+
+/* calculates appropriate byte offset in FAT for given FAT12 or FAT16 cluster entry */
+#define FAT_OFFSET(opts, c) (((opts)->fs == FAT16) ? (ULONG)(c) * 2 : (ULONG)(c) + (c) / 2)
+
+/* Reads the FAT12 or FAT16 entry of cluster clus.
+   Stores it in *val; returns 0, or -1 on a disk error.
+ */
+static int fatGet(SYSOptions *opts, unsigned clus, unsigned *val)
+{
+  UBYTE *p;
+  unsigned v;
+  ULONG off = FAT_OFFSET(opts, clus);
+
+  /* get 12 or 16 bits packed in 2 bytes, fetched separately as FAT12
+     entries can span sectors since only 1.5 bytes (FAT16 always fit
+     in same sector since sector size evenly divisible by 2) */
+  if ((p = fatByte(opts, off)) == NULL)
+    return -1;
+  v = *p; /* low byte of FAT entry */
+  if ((p = fatByte(opts, off + 1)) == NULL)
+    return -1;
+  v |= (unsigned)*p << 8; /* high byte of FAT entry */
+  /* even FAT12 clusters are the low 12 bits of the word,
+     odd ones the high 12 bits */
+  if (opts->fs == FAT12)
+    v = (clus & 1) ? (v >> 4) : (v & 0xFFF);
+  *val = v;
+  return 0;
+}
+
+/* Changes the FAT12 or FAT16 entry of cluster clus to val
+   (in the cache, written to every FAT copy by fatFlush).
+   Returns 0, or -1 on a disk error.
+ */
+static int fatSet(SYSOptions *opts, unsigned clus, unsigned val)
+{
+  UBYTE *p;
+  ULONG off = FAT_OFFSET(opts, clus);
+
+  /* for FAT12 we need to set proper 12 bits of 2 bytes,
+     if odd entry then low nibble is shared with previous entry
+     or even entry then high nibble is shared with next entry */
+  if ((p = fatByte(opts, off)) == NULL)
+    return -1;
+  if ((opts->fs == FAT12) && (clus & 1))
+    *p = (UBYTE)((*p & 0x0F) | ((val & 0x0F) << 4));
+  else
+    *p = (UBYTE)val;
+  /* we updated this sector, in case of FAT12 next byte could
+     be in next sector, so mark dirty so saved before loading
+     next sector in our cache */
+  fatcache.dirty = TRUE;
+
+  /* get second byte, for FAT16 high 8 bits, for FAT12 if odd
+     entry then high 8 bits and if even entry high 4 bits */
+  if ((p = fatByte(opts, off + 1)) == NULL)
+    return -1;
+  if (opts->fs == FAT16)
+    *p = (UBYTE)(val >> 8);
+  else if (clus & 1)
+    *p = (UBYTE)(val >> 4);
+  else
+    *p = (UBYTE)((*p & 0xF0) | ((val >> 8) & 0x0F));
+  fatcache.dirty = TRUE;
+  return 0;
+}
+
+/* Finds the first free cluster at or after start'ing cluster.
+   Returns it, 0 if there is none, or -1 on a disk error.
+ */
+static long findFreeCluster(SYSOptions *opts, unsigned start)
+{
+  unsigned c, val;
+  for (c = start; c <= fatinfo.maxClus; c++)
+  {
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+    if (val == 0) /* found a free cluster */
+      return (long)c;
+  }
+  /* sorry, no vacancies */
+  return 0;
+}
+
+/* Finds the cluster whose FAT entry links to clus, which
+   is what must be relinked when clus moves.
+   Returns it, 0 if none (clus starts a chain), or -1 on a disk error.
+ */
+static long findPrevCluster(SYSOptions *opts, unsigned clus)
+{
+  unsigned c, val;
+  for (c = 2; c <= fatinfo.maxClus; c++)
+  {
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+    if (val == clus) /* next cluster in chain matches, we found it */
+      return (long)c;
+  }
+  /* no previous cluster, either unused or start of chain */
+  return 0;
+}
+
+/* Finds the root directory entry (file or directory) whose
+   chain starts at clus, which we need to update if we move
+   its first cluster (start of the FAT chain).
+   Note we do not support moving if cluster data is for a
+   file or directory not in the root directory 
+   (i.e. a file or directory in a subdirectory)!
+   Returns its index, -1 if none, or -2 on a disk error.
+ */
+static long rootFindStart(SYSOptions *opts, unsigned clus)
+{
+  struct dirent *dir;
+  unsigned i;
+  unsigned stop = opts->rootDirSectors * ENTRIES_PER_SECT;
+  for (i = 0; i < stop; i++)
+  {
+    if ((dir = cachedEntry(opts, i)) == NULL)
+      return -2;
+    if (*(dir->dir_name) == '\0')
+      break;
+    if (IS_DELETED(dir) || IS_VOLUME_LABEL(dir))   /* also LFN parts */
+      continue;
+    if (dir->dir_start == clus)
+      return (long)i;
+  }
+  return -1;
+}
+
+/* Copies the data of cluster "from" to cluster "to", as many
+   sectors at a time as fit in copy.c's static copybuffer.
+   Returns 0, or -1 on a disk error.
+ */
+static int copyCluster(SYSOptions *opts, unsigned from, unsigned to)
+{
+  unsigned s, n;
+  for (s = 0; s < fatinfo.spc; s += n)
+  {
+    n = fatinfo.spc - s;
+    if (n > COPY_SIZE / SEC_SIZE)
+      n = COPY_SIZE / SEC_SIZE;
+    if ((MyAbsReadWrite(opts->dstDrive, n, CLUSTER_SECTOR(from) + s, copybuffer, 0) != 0) ||
+        (MyAbsReadWrite(opts->dstDrive, n, CLUSTER_SECTOR(to) + s, copybuffer, 1) != 0))
+      return -1;
+  }
+  return 0;
+}
+
+/* After a directory's 1st cluster is moved to clus, correct the
+   cluster index for its self "." entry and the parent ".." entry
+   of each subdirectory it contains.
+   Returns 0, or -1 on a disk error.
+ */
+static int fixDirLinks(SYSOptions *opts, unsigned clus)
+{
+  struct dirent *dir;
+  struct dirent *sub = (struct dirent *)(copybuffer + SEC_SIZE);
+  unsigned c = clus, s, i, val;
+
+  /* "." is the 1st entry of the directory */
+  if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(clus), copybuffer, 0) != 0)
+    return -1;
+  /* correct its starting cluster index */
+  ((struct dirent *)copybuffer)->dir_start = (UWORD)clus;
+  /* and save the updated directory entry to disk */
+  if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(clus), copybuffer, 1) != 0)
+    return -1;
+
+  /* ".." is the 2nd entry of each subdirectory */
+  for (val = clus; ((val >= 2) && (val < fatinfo.bad)); c = val)
+  {
+    /* read all the sectors in cluster this directory entry references */
+    for (s = 0; s < fatinfo.spc; s++)
+    {
+      if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(c) + s, copybuffer, 0) != 0)
+        return -1;
+      /* for each sector, cycle through each directory entry */
+      for (i = 0; i < ENTRIES_PER_SECT; i++)
+      {
+        dir = (struct dirent *)copybuffer + i;
+        if (*(dir->dir_name) == '\0')
+          return 0; /* end of directory */
+        if (IS_DELETED(dir) || IS_VOLUME_LABEL(dir) || (*(dir->dir_name) == '.') ||
+            !(dir->dir_attrib & D_DIR) || (dir->dir_start < 2))
+          continue;
+          
+        /* it is a subdirectory, we need to fixup its parent pointer
+           the directory we moved has an entry which tells us where the subdirectory data
+           starts, so we need to read its 1st sector and set its 2nd entry (the ..) to
+           update its parent pointer to where our directory now starts at.
+         */
+        if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(dir->dir_start), sub, 0) != 0)
+          return -1;
+        sub[1].dir_start = (UWORD)clus;
+        if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(dir->dir_start), sub, 1) != 0)
+          return -1;
+      }
+    }
+    
+    /* get next cluster in directory's chain */
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+  }
+  return 0; /* end of chain */
+}
+
+/* Moves cluster "from" to the free cluster "to"
+   We copy the data, gives "to" "from"'s FAT entry, links "to" in place of "from"
+   (in the previous cluster's FAT entry, or the root directory entry when "from"
+   starts a chain), then frees "from".  Each step is written before the next,
+   so stopping anywhere at worst leaves a lost cluster.
+   We do not support moving clusters for files or subdirectories not in root dir.
+   Returns 0 if moved, 1 if from starts the chain of a file outside the root
+   directory (not moved), or -1 on a disk error.
+ */
+static int moveCluster(SYSOptions *opts, unsigned from, unsigned to)
+{
+  struct dirent *dir;
+  long prev, ndx = -1;
+  unsigned next;
+  BOOL isdir = FALSE;
+
+  if ((prev = findPrevCluster(opts, from)) < 0)
+    return -1;
+  /* are we at the start of a chain? */
+  if (prev == 0)
+  {
+    if ((ndx = rootFindStart(opts, from)) == -2)
+      return -1;
+    if (ndx < 0)
+      return 1; /* chain of a file in a subdirectory (or lost) */
+  }
+
+  if (opts->verbose)
+    printf("Moving cluster %u to %u\n", from, to);
+
+  if ((copyCluster(opts, from, to) != 0) || (fatGet(opts, from, &next) != 0) ||
+      (fatSet(opts, to, next) != 0))
+    return -1;
+  if (prev) /* update chain with new cluster */
+  {
+    if (fatSet(opts, (unsigned)prev, to) != 0)
+      return -1;
+  }
+  else /* we need to fixup directory entries */
+  {
+    if ((dir = cachedEntry(opts, (unsigned)ndx)) == NULL)
+      return -1;
+    dir->dir_start = (UWORD)to;
+    isdir = (dir->dir_attrib & D_DIR) ? TRUE : FALSE;
+    dircache.dirty = TRUE;
+    /* FAT entry of to before the entry pointing at it, so stopping anywhere
+       at worst loses a cluster, never cross-links one */
+    if ((fatFlush(opts) != 0) || (cacheFlush(opts) != 0) ||
+        (isdir && (fixDirLinks(opts, to) != 0)))
+      return -1;
+  }
+  /* mark cluster we moved from as free so we can use it later */
+  if (fatSet(opts, from, 0) != 0)
+    return -1;
+  return ((fatFlush(opts) != 0) || (cacheFlush(opts) != 0)) ? -1 : 0;
+}
+
+/* Makes initial RELOC_CLUSTERS count of data clusters beginning at
+   first cluster (cluster 2) free (unused) clusters.  
+   We first check if there are enough free clusters and no bad
+   clusters before moving any data to a different cluster.
+   We only move to free clusters, so on a full disk we will fail early.
+   We do not support moving data clusters for files or subdirectories
+   not in the root directory (gain not worth recursion code bloat), 
+   i.e. a used cluster whose chain does not start in a root directory entry.
+   Returns 0 if done, 1 if not possible, or -1 on a disk error.
+ */
+static int freeStartClusters(SYSOptions *opts)
+{
+  unsigned c, n, val;
+  long f;
+  int ret;
+
+  /* sanity check */
+  if (fatinfo.maxClus < 2 + RELOC_CLUSTERS)
+    return 1;
+    
+  /* for each cluster to move, make sure enough free clusters available, need not be contiguous */
+  for (c = 2 + RELOC_CLUSTERS, n = 0; n < RELOC_CLUSTERS; n++, c = (unsigned)f + 1)
+  {
+    if ((f = findFreeCluster(opts, c)) < 0)
+      return -1;
+    if (f == 0)
+      return 1; /* not enough free clusters */
+    /* f is the first free cluster at or after c, next search starts after it */
+  }
+  
+  /* validate we can move the clusters, not bad sectors and not data in a subdirectory somewhere */
+  for (c = 2; c < 2 + RELOC_CLUSTERS; c++)
+  {
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+    if (val == 0) /* unused, already free! */
+      continue;
+    if (val == fatinfo.bad) /* time to get a new disk */
+      return 1;
+    if ((f = findPrevCluster(opts, c)) < 0)
+      return -1;
+    if ((f == 0) && ((f = rootFindStart(opts, c)) < 0))
+      return (f == -2) ? -1 : 1;
+  }
+
+  /* and now we are actually moving data */
+  for (c = 2; c < 2 + RELOC_CLUSTERS; c++)
+  {
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+    if (val == 0) /* nothing to move */
+      continue;
+    if ((f = findFreeCluster(opts, 2 + RELOC_CLUSTERS)) <= 0)
+      return -1; /* checked above */
+    if ((ret = moveCluster(opts, c, (unsigned)f)) != 0)
+      return (ret < 0) ? -1 : 1;
+  }
+  
+  /* if we made it here, then we have RELOC_CLUSTERS available at start of disk */
+  return 0;
+}
+
+/* Meat & Potatoes of this work.  Ensure the kernel file's 1st RELOC_CLUSTERS
+   (or the whole file if smaller) are contiguous on disk beginning at cluster 2.
+   Note that there is no cluster 0 and 1, cluster 2 is first data cluster.
+   Returns 0 if done or not needed, 1 if not possible, or -1 on a disk error.
+ */
+static int relocateKernel(SYSOptions *opts, const UBYTE *kname)
+{
+  struct dirent *dir;
+  unsigned sfnNdx, lfnNdx, i, n, c, val;
+  int ret;
+
+  /* get our kernel's directory entry so we know where it is on disk */
+  if ((ret = rootDirEntry(opts, 0, kname, &sfnNdx, &lfnNdx, NULL)) != 0)
+    return (ret == -1) ? 1 : -1;
+
+  if ((dir = cachedEntry(opts, sfnNdx)) == NULL)
+    return -1;
+    
+  /* c is the the starting cluster of the kernel, when done should == 2 */
+  c = dir->dir_start;
+  if (c < 2)
+    return 1; /* empty file */
+
+  /* Warning! moving cluster data has a small inherent risk if machine crashes
+     or powered off at wrong time or disk read/write error happens, so we
+     limit this to the known DOS versions that need it.
+     Only MS/PC DOS 3.x and 4 loaders need the file at cluster 2.
+     For MS/PC DOS 4+, the MSLOAD begins with a near or short jmp,
+     then version byte >= 4 or for later Windows 9x kernels the file is
+     a MX EXE instead of binary SYS file.  So check if version 5+ and skip.
+     Note that this check can be bypassed, later kernels will boot fine if
+     relocated, it is just not needed anymore as they use start cluster
+     in the directory entry instead of assuming cluster 2.
+     We only move up to the first RELOC_CLUSTERS (4) clusters.
+   */
+   
+  /* read first sector of kernel file */
+  if (MyAbsReadWrite(opts->dstDrive, 1, CLUSTER_SECTOR(c), copybuffer, 0) != 0)
+    return -1;
+  /* check if MZ EXE or version field >= 5 and if so, then nothing need be done */
+  if (((copybuffer[0] == 'M') && (copybuffer[1] == 'Z')) ||
+      ((((UBYTE)copybuffer[0] == 0xE9) || ((UBYTE)copybuffer[0] == 0xEB)) &&
+       ((UBYTE)copybuffer[3] >= 5)))
+    return 0;
+
+  /* follow chain and see if already in place? */
+  for (i = 0; i < RELOC_CLUSTERS; i++)
+  {
+    if (c != 2 + i)
+      break;
+    if (fatGet(opts, c, &val) != 0)
+      return -1;
+    if ((val < 2) || (val >= fatinfo.bad))
+      i = RELOC_CLUSTERS - 1; /* file ends here */
+    c = val;
+  }
+  if (i == RELOC_CLUSTERS)
+    return 0;  /* initial clusters good to go */
+
+  /* lets make some space for our kernel at the beginning of the disk */
+  if ((ret = freeStartClusters(opts)) != 0)
+    return ret;
+
+  /* move the kernel's i-th cluster to cluster 2+i (now free)
+     We do this in multiple passes, moving 1 cluster at time
+     A chain shorter than i means the whole file is placed, so we are done;
+     a cluster already at 2+i is left alone; otherwise moveCluster copies it
+     to 2+i and relinks the chain (or the directory entry) to it. 
+   */
+  for (i = 0; i < RELOC_CLUSTERS; i++)
+  {
+    /* re-fetch as moveCluster's directory writes may reuse the cache */
+    if ((dir = cachedEntry(opts, sfnNdx)) == NULL)
+      return -1;
+    c = dir->dir_start;
+    for (n = 0; n < i; n++)
+    {
+      if (fatGet(opts, c, &val) != 0)
+        return -1;
+      if ((val < 2) || (val >= fatinfo.bad))
+        return 0; /* file has fewer clusters */
+      c = val;
+    }
+    if (c == 2 + i)
+      continue;
+    if ((ret = moveCluster(opts, c, 2 + i)) != 0)
+      return (ret < 0) ? -1 : 1;
+  }
+  return 0;
+}
+
+/* Sets up the FAT geometry to ensure our sector offsets properly 
+   translate from the boot sector, then relocates the kernel file
+   with the drive locked.  If not possible to do the move then only
+   warns, since the files are copied and SYS otherwise succeeded.
+   On any disk error exit with error message.
+ */
+static void relocateKernelFile(SYSOptions *opts)
+{
+  struct bootsectortype *bs = (struct bootsectortype *)read_old_bs(opts);
+  UBYTE kname[FNAME_SIZE+FEXT_SIZE];
+  ULONG total;
+  int ret;
+
+  fatinfo.fatStart = bs->bsResSectors;
+  fatinfo.fatSecs = bs->bsFATsecs;
+  fatinfo.nfats = bs->bsFATs;
+  fatinfo.spc = bs->bsSecPerClust;
+  fatinfo.dataStart = opts->rootSector + opts->rootDirSectors;
+  total = bs->bsSectors ? bs->bsSectors : bs->bsHugeSectors;
+  fatinfo.maxClus = (unsigned)((total - fatinfo.dataStart) / fatinfo.spc + 1);
+  fatinfo.bad = (opts->fs == FAT16) ? 0xFFF7 : 0xFF7;
+  fatcache.valid = fatcache.dirty = FALSE;
+  dircache.sect = 0;
+  dircache.dirty = FALSE;
+
+  setFilename(kname, opts->kernel.kernel);
+  lockDrive(opts->dstDrive);  /* also makes DOS drop its buffers of the drive */
+  ret = relocateKernel(opts, kname);
+  unLockDrive(opts->dstDrive);
+  if (ret < 0)
+  {
+    printf("%s: error moving clusters of %s!\n", pgm, opts->kernel.kernel);
+    exit(1);
+  }
+  if (ret > 0)
+    printf("%s: warning, can't move system file to beginning of partition\n", pgm);
+}
+
+#endif /* WITHOEMCOMPATBS && RELOCATECLUSTERS */
 
 /* copies appropriate boot code into newboot based on file system and options,
    determines if chs, lba, or both are used
@@ -773,17 +1626,18 @@ void dumpBS(SYSOptions *opts)
 static UBYTE* storeBS(SYSOptions *opts, int updateBPB)
 {
   static UBYTE newboot[SEC_SIZE];
-  UBYTE oldboot[SEC_SIZE];
+  UBYTE *oldboot;
   
-  /* read existing boot sector to get BPB from previously formatted volume */
-  opts->fs = get_old_bs(opts, oldboot);
+  /* read existing boot sector to get BPB from previously formatted volume,
+     also sets opts->fs */
+  oldboot = get_old_bs(opts);
 
   /* load new boot code via external file or from compiled in resource */
   if (opts->altBSCode)
   {
-  /* load boot code from file */
+    /* load boot code from file */
     readBS(opts->altBSCode, newboot);
-    } 
+  } 
   else
   {
     /* determine which built-in boot code to install based on kernel and other options */
@@ -806,7 +1660,6 @@ static UBYTE* storeBS(SYSOptions *opts, int updateBPB)
   {
     if (opts->verbose)
       printf("Writing new bootsector to drive %c:\n", opts->dstDrive + 'A');
-
 
     /* write newboot to a drive */
     saveDriveBS(opts->dstDrive, newboot);
@@ -843,26 +1696,44 @@ void putBS(SYSOptions *opts)
 /* determines correct boot sector, patches, backup, and write new boot sector */
 void put_boot(SYSOptions *opts)
 {
-  UBYTE *newboot = storeBS(opts, 1);
+  UBYTE *newboot;
+#ifdef WITHOEMCOMPATBS
+  /* determine filesystem and where the root directory is, needed by the check
+     below (read once, storeBS uses the same old boot sector) */
+  read_old_bs(opts);
+
+  /* the root directory is changed after the boot sector is written, 
+     but before writing verify should be possible to reorder entries if needed */
+  if (NEED_DIR_UPDATE(opts))
+  {
+    verifyRootDirFixupPossibleOrExit(opts);
+  }
+#endif
+  
+  newboot = storeBS(opts, 1);
 
   if (opts->verbose) /* display information about filesystem */
   {
-  struct bootsectortype *bs;
-  bs = (struct bootsectortype *)newboot;
-  printf("Root dir entries = %u\n", bs->bsRootDirEnts);
+    struct bootsectortype *bs;
+    bs = (struct bootsectortype *)newboot;
+    printf("Root dir entries = %u\n", bs->bsRootDirEnts);
 
-  printf("FAT starts at sector (%lu + %u)\n",
-         bs->bsHiddenSecs, bs->bsResSectors);
-  printf("Root directory starts at sector (PREVIOUS + %u * %u)\n",
-         bs->bsFATsecs, bs->bsFATs);
+    printf("FAT starts at sector (%lu + %u)\n",
+           bs->bsHiddenSecs, bs->bsResSectors);
+    printf("Root directory starts at sector (PREVIOUS + %u * %u)\n",
+           bs->bsFATsecs, bs->bsFATs);
   }
   
 #ifdef WITHOEMCOMPATBS
-    /* if OEM and FAT12/16 then update root directory as well */
-    if ((opts->fs == FAT12 || opts->fs == FAT16) && (!opts->kernel.stdbs && !opts->altBSCode))
-    {
-      updateRootDir(opts);
-    }
-#endif
+  /* if OEM and FAT12/16 then update root directory so system files 1st two entries */
+  if (NEED_DIR_UPDATE(opts))
+  {
+    updateRootDir(opts);
+#ifdef RELOCATECLUSTERS
+    /* older MS and PC DOS versions don't use dir entry, but assume cluster 2 */
+    relocateKernelFile(opts);
+#endif /* RELOCATECLUSTERS */
+  }
+#endif /* WITHOEMCOMPATBS */
 
 } /* put_boot */
