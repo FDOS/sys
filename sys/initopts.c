@@ -34,28 +34,28 @@ DOSBootFiles bootFiles[] = {
 #ifdef OEM_FILES
 OEM_FILES
 #endif
-  /* FreeDOS */    {   "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0 },
-  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1 },
-  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0 },
-  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0 },
-  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0 },
-  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0 },
-  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1 },
+  /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL },
+  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL },
+  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0, NULL },
+  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0, NULL },
+  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0, NULL },
+  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0, NULL },
+  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1, "IBMDOS  COM" },
 #ifdef WITHOEMCOMPATBS
-  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138 },
-  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240 },
-  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0 },
-  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1 },
-  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1 },
+  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138, NULL },
+  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240, NULL },
+  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0, NULL },
+  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1, NULL },
+  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1, NULL },
 #endif
 #ifdef METAKERN
-  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0 },
+  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0, NULL },
 #endif
 #ifdef USE_FREELDR
-  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0 },
+  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0, NULL },
 #ifdef USE_NTLDR
-  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0 },
-  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0 },
+  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0, NULL },
+  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0, NULL },
 #endif
 #endif
 };
@@ -156,6 +156,61 @@ unsigned getcurdrive(void);
 #endif
 #endif
 
+
+/* To distinguish betwen PC-DOS and OpenDOS/DR-DOS which may use same
+   file names, we look at the end of the kernel file for a matching
+   keyword.  Due to the way they load older DR kernels have the 
+   DOS portion filename but PC-DOS kernels don't.  Note that newer
+   EDR kernels may be single file so won't have the name, but they
+   also use a differnt filename for kernel so not an issue.
+   MS-DOS kernels have different name, so no conflict there either.
+ */
+#define KEYWORD_AREA 8192L
+
+/* TRUE if keyword is within the last KEYWORD_AREA bytes of file.  The file
+   is read in pieces through copybuffer. */
+static BOOL fileEndHas(const char *file, const char *keyword)
+{
+  unsigned len, klen = strlen(keyword), i;
+  int fd, n, chunk;
+  int chunksize = (KEYWORD_AREA < COPY_SIZE)?KEYWORD_AREA:COPY_SIZE;
+  int maxchunks = (KEYWORD_AREA / chunksize);
+
+  if ((fd = open(file, O_RDONLY | O_BINARY)) < 0)
+    return FALSE;
+  for (chunk = 0; chunk < maxchunks; chunk++)
+  {
+    /* we read backwards so seek to end - current chunk */
+    if (lseek(fd, 0L - ((chunk+1L)*chunksize), SEEK_END) < 0) 
+    {
+      /* read last chunk */
+      n = lseek(fd, 0, SEEK_SET);
+      if (n < 0) goto noKeyword;
+      chunk = maxchunks;
+    }
+    
+    /* read in whole chunk, sized based on copybuffer */
+    len = 0;
+    while ((len < chunksize) && (n = read(fd, copybuffer + len, chunksize - len)) > 0)
+    {
+      len += n;
+    }
+    
+    /* see if keyword found in this chunk, if so exit early */
+    for (i = 0; i + klen <= len; i++)
+    {
+      if (memcmp(copybuffer + i, keyword, klen) == 0)
+      {
+        close(fd);
+        return TRUE;
+      }
+    }
+  }
+  
+noKeyword:
+  close(fd);
+  return FALSE;
+}
 
 /* get and validate arguments */
 void initOptions(int argc, char *argv[], SYSOptions *opts)
@@ -564,6 +619,13 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
       if (stat(srcFile, &fstatbuf)) continue; /* if !exists() try again */
       if (!fstatbuf.st_size) continue;  /* file must not be empty */
 
+      /* optional, verify kernel has keyword at end of file */
+      if (bootFiles[argno].keyword)
+      {
+        /* opens srcFile (set above) so false if file not found or too small */
+        if (!fileEndHas(srcFile, bootFiles[argno].keyword)) continue;
+      }
+
       /* now check if secondary file exists and of minimal size */
       if (bootFiles[argno].minsize)
       {
@@ -586,6 +648,13 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
         sprintf(srcFile, "%s\\%s", opts->srcDrive, bootFiles[argno].kernel);
         if (stat(srcFile, &fstatbuf)) continue; /* if !exists() try again */
         if (!fstatbuf.st_size) continue;  /* file must not be empty */
+
+        /* optional, verify kernel has keyword at end of file */
+        if (bootFiles[argno].keyword)
+        {
+          /* opens srcFile (set above) so false if file not found or too small */
+          if (!fileEndHas(srcFile, bootFiles[argno].keyword)) continue;
+        }
 
         /* now check if secondary file exists and of minimal size */
         if (bootFiles[argno].minsize)
