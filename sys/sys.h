@@ -76,6 +76,9 @@
  */
 extern int VA_CDECL printf(CONST char * fmt, ...);
 extern int VA_CDECL sprintf(char * buff, CONST char * fmt, ...);
+#ifndef SEEK_SET
+#define SEEK_SET 0
+#endif
 #ifndef SEEK_END
 #define SEEK_END 2
 #endif
