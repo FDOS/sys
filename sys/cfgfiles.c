@@ -46,8 +46,7 @@ static BOOL fileExists(COUNT drive, CONST char *filename)
  */
 static BOOL writeTextFile(COUNT drive, CONST char *filename, CONST char *text)
 {
-  int fd;
-  long result;
+  int fd, result;
   unsigned len = strlen(text);
   char path[SYS_MAXPATH];
 
@@ -56,7 +55,7 @@ static BOOL writeTextFile(COUNT drive, CONST char *filename, CONST char *text)
     return FALSE;
   result = write(fd, text, len);
   close(fd);
-  return result == len;
+  return (result >= 0) && ((unsigned)result == len);
 }
 
 /* create a default CONFIG.SYS on the destination drive, unless CONFIG.SYS,

@@ -1,7 +1,7 @@
 /* build Enhanced DR-DOS variant instead of default FreeDOS build */
 /* #define DRSYS -- no longer used */
 /* for Trademark reasons, 
-   DR DOS is trademark of Whitehorn Ltd. no affilition
+   DR DOS is trademark of Whitehorn Ltd. no affiliation
    we build our EDR version of sys for SvarDOS (which is an EDR derivative OS)
  */
 #define SYS_NAME "SvarDOS"

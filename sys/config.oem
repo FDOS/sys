@@ -1,7 +1,7 @@
 /* Custom OEM branded version */
 #define SYS_NAME "OEM-DOS"
 /* Optional, files and settings for default kernel */
-#define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL },
+#define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL, NULL, NULL },
 #define OEM_DESC       { NULL, 0, "OEM DOS" },
 /* include support for FAT32 file system */
 #define WITHFAT32

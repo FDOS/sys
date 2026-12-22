@@ -140,11 +140,10 @@ unsigned getcurdrive(void);
    is read in pieces through copybuffer. */
 static BOOL fileEndHas(const char *file, const char *keyword)
 {
-  unsigned klen = strlen(keyword), i;
-  int fd, chunk;
-  int chunksize = (KEYWORD_AREA < COPY_SIZE)?KEYWORD_AREA:COPY_SIZE;
+  unsigned klen = strlen(keyword), i, len;
+  int fd, n, chunk;
+  unsigned chunksize = (KEYWORD_AREA < COPY_SIZE)?KEYWORD_AREA:COPY_SIZE;
   int maxchunks = (KEYWORD_AREA / chunksize);
-  long len, n;
 
   if ((fd = open(file, O_RDONLY | O_BINARY)) < 0)
     return FALSE;
@@ -154,14 +153,13 @@ static BOOL fileEndHas(const char *file, const char *keyword)
     if (lseek(fd, 0L - ((chunk+1L)*chunksize), SEEK_END) < 0) 
     {
       /* read last chunk */
-      n = lseek(fd, 0, SEEK_SET);
-      if (n < 0) goto noKeyword;
+      if (lseek(fd, 0L, SEEK_SET) < 0) goto noKeyword;
       chunk = maxchunks;
     }
     
     /* read in whole chunk, sized based on copybuffer */
     len = 0;
-    while ((len < chunksize) && (n = read(fd, copybuffer + len, (int)(chunksize - len))) > 0)
+    while ((len < chunksize) && (n = read(fd, copybuffer + len, chunksize - len)) > 0)
     {
       len += n;
     }
@@ -284,13 +282,13 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
           int i;
           argp++;  /* point to DR/PC/MS that follows */
           /* first msgDOS entry whose option matches */
-          for (i = 0; i < DOSFLAVORS; i++)
+          for (i = 0; i < nDOSFlavors; i++)
             if (msgDOS[i].option &&
                 memicmp(argp, msgDOS[i].option, msgDOS[i].match) == 0)
               break;
           if (memicmp(argp, "AUTO", 4) == 0)
             opts->flavor = OEM_AUTO;
-          else if (i < DOSFLAVORS)
+          else if (i < nDOSFlavors)
             opts->flavor = i;
           else if (memicmp(argp, "DR", 2) == 0)  /* undocumented alias */
             opts->flavor = OEM_OPENDOS;
