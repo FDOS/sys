@@ -1,0 +1,222 @@
+# build.bld - rbuild description for FreeDOS SYS (https://github.com/FDOS/sys)
+#
+# One build file for every SYS this repository makes, run three ways:
+#   on its own        rbuild [CONFIG=...] [CC=...]  (in this directory), or
+#                     out of tree: rbuild -S <sys> [options]
+#   from the kernel   the kernel's build.bld, with this repository as its
+#                     sys/ submodule: subbuild sys, MINIMAL=1 (CONFIG=fd),
+#                     sys.com installed into the kernel's ../$(BINDIR)
+#   from os-build     fdos.bld (various package versions)
+#
+# Configurations (CONFIG=...): sys/config.<CONFIG> is copied to config.h in
+# a staged copy of sys/ ($(BUILDDIR)/src) and the program built from there
+#   fd       minimal, the SYS that comes with the FreeDOS kernel: FAT32 and
+#            SYS CONFIG (default with MINIMAL=1; OEM=1 adds the OEM DOS boot
+#            sectors)
+#   std      standard, the FreeDOS package (default): also the OEM DOS boot
+#            sectors and other kernels' files, no boot manager entries
+#   edr      SvarDOS / Enhanced DR-DOS (CONFIG=svardos is the same): minimal,
+#            without SYS CONFIG (fdkrncfg.c is left out)
+#   big      everything: boot manager entries, FreeLDR/NTLDR, other fs, debug
+#   oem      an OEM-branded SYS (config.oem)
+# The sources each one compiles follow its config.<CONFIG>: fdkrncfg.c only
+# with FDCONFIG (fd std big), bootmgr.c only with USEBOOTMANAGER (big).
+#
+# Targets (TARGET=...):
+#   boot   the boot sectors, $(BUILDDIR)/boot/*.bin (some are placeholders)
+#   sys    sys.com: $(BUILDDIR)/bin/sys.com
+#   all    (default) sys, then: $(BUILDDIR)/dist/sys.com; MINIMAL=1:
+#          ../$(BINDIR)/sys.com (the kernel's bin/); UPX=1 compresses it
+#
+# Compilers (CC=...): watcom (default), ia16gcc, borland, turboc, msvc
+# Borland C++ 5 cannot build com files so generates MZ .EXE as sys.com
+# Turbo C 2.01 cannot build it, it exceeds its macro space (#defines)
+#
+# Options (NAME=VALUE on the command line): `rbuild -l` lists them with
+# their values and help; see the `option` lines below.
+
+option CC default watcom  help DOS compiler: watcom (default), ia16gcc, borland, borland:1040, turboc, msvc
+option MINIMAL default 0  values 0 1  help 1: the minimal SYS.COM built with the kernel (CONFIG=fd, installed into ../$(BINDIR))
+if MINIMAL = 1
+    set CONFIG_DEFAULT fd
+else
+    set CONFIG_DEFAULT std
+endif
+option CONFIG default $(CONFIG_DEFAULT)  values fd std edr svardos big oem  help configuration, sys/config.<CONFIG> as config.h: fd (minimal, the kernel's), std (standard, default), edr or svardos (minimal, no SYS CONFIG), big (everything), oem
+option OEM default 0  values 0 1  help 1: add the OEM DOS boot sectors (-DWITHOEMCOMPATBS) to a configuration without them (fd, edr)
+option UPX default 0  values 0 1  help 1: compress the delivered sys.com (upx --8086 --best)
+set SYSCFG $(CONFIG)
+if $(CONFIG) = svardos
+    set SYSCFG edr
+endif
+option BUILDDIR default build/$(TOOLCHAIN_TAG)/$(SYSCFG)  help output directory (default build/<family>/<version>/<CONFIG> of CC, e.g. build/watcom/1300/std)
+option BINDIR default bin  help MINIMAL=1: where sys.com is installed, ../$(BINDIR) (the kernel's bin/)
+
+set GEN $(BUILDDIR)/gen
+set STAGE $(BUILDDIR)/src
+
+# what each config.<CONFIG> turns on that changes the source list
+set SYS_FDCONFIG 0
+set SYS_BOOTMGR 0
+if $(SYSCFG) = fd
+    set SYS_FDCONFIG 1
+elseif $(SYSCFG) = std
+    set SYS_FDCONFIG 1
+elseif $(SYSCFG) = big
+    set SYS_FDCONFIG 1
+    set SYS_BOOTMGR 1
+endif
+
+project FreeDOS-SYS
+    platform         DOS16
+    source_dir       .
+    build_dir        $(BUILDDIR)
+    target_toolchain $(CC)
+    target_assembler nasm
+    default_variant  tiny
+    default_target   all
+
+    variant tiny
+        cpu            8086
+        memory_model   tiny
+        optimize       size
+        struct_pack    1
+        stackcheck     off
+        floating_point none
+        warnings       all
+        mapfile        on
+        # Borland C++ 5 can't build COM files so builds as EXE
+        if family $(CC) = borland
+            if version $(CC) >= 1312
+                dos_format exe
+            endif
+        endif
+        if OEM = 1
+            define WITHOEMCOMPATBS
+        endif
+    end
+
+    # bin2c runs on the build host
+    variant host
+        toolchain    host
+        optimize     speed
+    end
+end
+
+host_tool bin2c
+    variant  host
+    source   sys/bin2c.c
+    output   bin2c
+end
+
+# ---- the boot sectors SYS writes, and each as a C array ----------------
+# boot_<SYM>: nasm [-D<DEF>] boot/<ASM>.asm -> boot/<SYM>.bin;
+# <SYM>_h: bin2c boot/<SYM>.bin gen/<SYM>.h <SYM> (putboot.c includes it)
+template assemble boot_sector
+    source      boot/$(ASM).asm
+    include_dir boot
+    define      $(DEF)
+    output      $(SYM)
+    out_dir     boot
+end
+template command boot_header
+    depends  bin2c boot_$(SYM)
+    tool     $(bin2c.OUT)
+    input    $(BUILDDIR)/boot/$(SYM).bin
+    output   $(GEN)/$(SYM).h
+    run      $(TOOL) $(IN) $(OUT) $(SYM)
+end
+instantiate boot_sector boot_fat12com  SYM=fat12com  ASM=boot      DEF=ISFAT12
+instantiate boot_sector boot_fat16com  SYM=fat16com  ASM=boot      DEF=ISFAT16
+instantiate boot_sector boot_fat32chs  SYM=fat32chs  ASM=boot32    DEF=
+instantiate boot_sector boot_fat32lba  SYM=fat32lba  ASM=boot32lb  DEF=
+instantiate boot_sector boot_oemfat12  SYM=oemfat12  ASM=oemboot   DEF=ISFAT12
+instantiate boot_sector boot_oemfat16  SYM=oemfat16  ASM=oemboot   DEF=ISFAT16
+# NTFS (WITHNTFS) and FreeLDR (USE_FREELDR): placeholder sectors for now,
+# so that the configurations that include ntfs.h / freeldr.h build
+instantiate boot_sector boot_ntfs      SYM=ntfs      ASM=ntfs      DEF=
+instantiate boot_sector boot_freeldr   SYM=freeldr   ASM=freeldr   DEF=
+instantiate boot_header fat12com_h  SYM=fat12com
+instantiate boot_header fat16com_h  SYM=fat16com
+instantiate boot_header fat32chs_h  SYM=fat32chs
+instantiate boot_header fat32lba_h  SYM=fat32lba
+instantiate boot_header oemfat12_h  SYM=oemfat12
+instantiate boot_header oemfat16_h  SYM=oemfat16
+instantiate boot_header ntfs_h      SYM=ntfs
+instantiate boot_header freeldr_h   SYM=freeldr
+
+group boot
+    depends boot_fat12com boot_fat16com boot_fat32chs boot_fat32lba boot_oemfat12 boot_oemfat16 boot_ntfs boot_freeldr
+end
+group boot_headers
+    depends fat12com_h fat16com_h fat32chs_h fat32lba_h oemfat12_h oemfat16_h ntfs_h freeldr_h
+end
+
+# ---- the configuration: sys/ staged with config.<CONFIG> as config.h ----
+copy stage_src
+    files    sys/*.c sys/*.h
+    exclude  config.h
+    to       $(STAGE)
+    flatten
+end
+copy stage_config
+    files    $(SOURCE_DIR)/sys/config.$(SYSCFG)
+    as       $(STAGE)/config.h
+end
+group stage
+    depends stage_src stage_config
+end
+
+# ---- sys.com ------------------------------------------------------------
+set SYS_SRC $(STAGE)/sys.c $(STAGE)/usage.c $(STAGE)/initopts.c $(STAGE)/putboot.c $(STAGE)/copy.c $(STAGE)/diskio_d.c $(STAGE)/prf.c $(STAGE)/getenv.c $(STAGE)/talloc.c
+if SYS_FDCONFIG = 1
+    set SYS_SRC $(SYS_SRC) $(STAGE)/fdkrncfg.c
+endif
+if SYS_BOOTMGR = 1
+    set SYS_SRC $(SYS_SRC) $(STAGE)/bootmgr.c
+endif
+
+executable sys
+    variant     tiny
+    depends     boot_headers stage
+    source      [$(SYS_SRC)]
+    include_dir [$(STAGE) $(GEN) hdr]
+    # Open Watcom: -e3 (stop after 3 errors)
+    if family $(CC) = watcom
+        extra_cflags -e3
+    endif
+    if family $(CC) = ia16gcc
+        extra_cflags -fno-strict-aliasing
+    endif
+    if family $(CC) = borland
+        define FORSYS
+    elseif family $(CC) = turboc
+        define FORSYS
+    endif
+    output      sys.com
+    out_dir     bin
+end
+
+# UPX-compress with UPX=1, else a copy
+# output: $(BUILDDIR)/dist/sys.com (the packages take it from there);
+# MINIMAL=1: ../$(BINDIR)/sys.com (the kernel's bin/)
+template command pack
+    run      upx --8086 --best -q -f -o $(OUT) $(IN)
+end
+if MINIMAL = 1
+    set SYS_DEST ../$(BINDIR)/sys.com
+else
+    set SYS_DEST $(BUILDDIR)/dist/sys.com
+endif
+product sys_dist
+    from     sys
+    publish  $(SYS_DEST)
+    if UPX = 1
+        via pack
+    endif
+end
+# what a parent build packages
+export bin $(sys_dist.OUT)
+group all
+    depends sys sys_dist
+end
