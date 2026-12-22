@@ -1567,6 +1567,11 @@ void patch_bs(SYSOptions *opts, UBYTE newboot[])
         exit(1);
       }
       bsBiosMovOff = 0x4F;	/* magic offset: mov byte [bp + 24h], dl */
+
+      /* RxDOS's RXDOSBIO.SYS always uses 32 bit sector count, so ensure we
+         duplicate 16 bit sector count instead of leaving 32 bit value as 0 */
+      if (bs->bsSectors && stricmp(opts->kernel.kernel, "RXDOSBIO.SYS") == 0)
+        bs->bsHugeSectors = bs->bsSectors;
     }
   }
 
