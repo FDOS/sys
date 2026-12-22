@@ -47,7 +47,10 @@ int main(int argc, char **argv)
 
   if (opts.verbose) {
     printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
-    printf(msgDOS[opts.flavor]);
+    /* print long description of system installing, or blank line for FreeDOS */
+    /* if (opts.flavor != OEM_FD) */
+    if ( (*(const unsigned short *)(msgDOS[opts.flavor].option)) != ('D' << 8 | 'F'))
+      printf("%s\n", msgDOS[opts.flavor].desc);
   }
 
   if (opts.copyKernel)

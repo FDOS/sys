@@ -32,7 +32,7 @@
 DOSBootFiles bootFiles[] = {
   /* Note: This order is the order OEM:AUTO uses to determine DOS flavor. */
 #ifdef OEM_FILES
-OEM_FILES
+OEM_FILES  /* should also define OEM_DESC used below */
 #endif
   /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL },
   /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL },
@@ -75,13 +75,13 @@ OEM_FILES
 #define OEM_LEDR     (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
 #define OEM_LMSPACK  (MSG_BASE+4)  /* lDOS drload version of MS-DOS kernel */
 #define OEM_LMS      (MSG_BASE+5)  /* lDOS iniload version of MS-DOS kernel */
-#define OEM_OPENDOS  (MSG_BASE+6)  /* old IBMBIO, IBMDOS compatible DR-DOS versions */
+#define OEM_OPENDOS  (MSG_BASE+6)  /* IBMBIOS, IBMDOS named DR-DOS versions */
 #ifdef WITHOEMCOMPATBS
 #define OEM_PC       (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
 #define OEM_MS       (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
 #define OEM_W9x      (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
-#define OEM_RX       (MSG_BASE+10) /* use PC-DOS compatible BS with Rx names */
-#define OEM_DRMK     (MSG_BASE+11) /* use PC-DOS compatible BS with Dell names */
+#define OEM_RX       (MSG_BASE+10) /* use PC-DOS compatible BS with RxDOS names */
+#define OEM_DRMK     (MSG_BASE+11) /* use PC-DOS compatible BS with Dell Real Mode Kernel names */
 #define OEM_META     (MSG_BASE+12)
 #else
 #define OEM_META     (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
@@ -98,35 +98,41 @@ OEM_FILES
 #endif
 #endif
 
-CONST char * msgDOS[DOSFLAVORS] = {  /* order should match above items */
+/* struct for /OEM: argument, option name, # of chars in name to match, and description */
+DOSFlavorMsg msgDOS[DOSFLAVORS] = {  /* order should match above items */
 #ifdef OEM_FILES
-  "OEM mode\n",  /* only shown if custom kernel files used */
+#ifndef OEM_DESC
+  { NULL,       0, "OEM DOS" },  /* only shown for custom kernel files */
+#else
+OEM_DESC
 #endif
-  "\n",  /* In standard FreeDOS mode, don't print anything special */
-  "Enhanced DR-DOS 7.01.07+ mode (DRBIO.SYS and DRDOS.SYS)\n",
-  "Enhanced DR-DOS mode (EDRPACK.SYS, lDOS drload)\n",
-  "Enhanced DR-DOS mode (EDRDOS.COM, lDOS iniload)\n",
-  "OSS MS-DOS mode (LMSPACK.SYS, lDOS drload)\n",
-  "OSS MS-DOS mode (LMSDOS.COM, lDOS iniload)\n",
-  "DR-DOS 5 to DR-DOS 8, Novell DOS 7, Caldera OpenDOS mode\n",
+#endif
+  { "FD",       2, "FreeDOS" },
+  { "EDR",      3, "Enhanced DR-DOS 7.01.07+ (DRBIO.SYS and DRDOS.SYS)" },
+  { "LEDRPACK", 8, "Enhanced DR-DOS (EDRPACK.SYS, lDOS drload)" },
+  { "LEDR",     4, "Enhanced DR-DOS (EDRDOS.COM, lDOS iniload)" },
+  { "LMSPACK",  7, "OSS MS-DOS (LMSPACK.SYS, lDOS drload)" },
+  { "LMS",      3, "OSS MS-DOS (LMSDOS.COM, lDOS iniload)" },
+  { "OPENDOS",  7, "DR-DOS 5 to DR-DOS 8, Novell DOS 7, Caldera OpenDOS" },
 #ifdef WITHOEMCOMPATBS
-  "PC-DOS, DR DOS 5 - Novell DOS 7 mode\n",
-  "MS-DOS mode\n",
-  "Win9x DOS mode\n",
-  "RxDOS mode\n",
-  "Dell Real Mode Kernel (DRMK) mode\n",
+  { "PC",       2, "PC-DOS, DR DOS 5 - Novell DOS 7" },
+  { "MS",       2, "MS-DOS" },
+  { "W9x",      2, "MS Win9x DOS" },
+  { "Rx",       2, "RxDOS" },
+  { "DELL",     2, "Dell Real Mode Kernel (DRMK)" },
 #endif
 #ifdef METAKERN
-  "MetaKern\n",
+  { NULL,       0, "MetaKern" },
 #endif
 #ifdef USE_FREELDR
-  "ReactOS FreeLdr\n",
+  { "FRL",      3, "ReactOS FreeLdr" },
 #ifdef USE_NTLDR
-  "NTLdr\n",
-  "NTBtMgr\n",
+  { "NT",       2, "NTLdr" },
+  { NULL,       0, "NTBtMgr" },
 #endif
 #endif
 };
+CONST int nDOSFlavors = DOSFLAVORS;
 
 
 #ifdef _WIN32
@@ -262,8 +268,8 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
         }
         showHelpAndExit();
       }
-      /* enable extra (DEBUG) output */
-      else if (memicmp(argp, "VERBOSE", 7) == 0)
+      /* enable extra (DEBUG) output, enable with /VERBOSE or short form /V */
+      else if ((memicmp(argp, "VERBOSE", 7) == 0) || (memicmp(argp, "V", 2 /* match exactly V */) == 0))
       {
         opts->verbose = 1;
       }
@@ -291,47 +297,26 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
         argp += 3;
         if (!*argp)
             opts->flavor = OEM_AUTO;
+
+          /* allow /OEM HELP as undocument variation of /HELP OEM */
+          if (((argno+1) < argc) && memicmp(argv[argno+1], "HELP", 4) == 0)
+            showOemHelpAndExit();
+
         else if (*argp == ':')
         {
+          int i;
           argp++;  /* point to DR/PC/MS that follows */
+          /* first msgDOS entry whose option matches */
+          for (i = 0; i < DOSFLAVORS; i++)
+            if (msgDOS[i].option &&
+                memicmp(argp, msgDOS[i].option, msgDOS[i].match) == 0)
+              break;
           if (memicmp(argp, "AUTO", 4) == 0)
             opts->flavor = OEM_AUTO;
-          else if (memicmp(argp, "LEDRPACK", 8) == 0)
-            opts->flavor = OEM_LEDRPACK;
-          else if (memicmp(argp, "LEDR", 4) == 0)
-            opts->flavor = OEM_LEDR;
-          else if (memicmp(argp, "EDR", 3) == 0)
-            opts->flavor = OEM_EDR;
-          else if (memicmp(argp, "LMSPACK", 7) == 0)
-            opts->flavor = OEM_LMSPACK;
-          else if (memicmp(argp, "LMS", 3) == 0)
-            opts->flavor = OEM_LMS;
-          else if ((memicmp(argp, "OPENDOS", 7) == 0) || (memicmp(argp, "DR", 2) == 0))
+          else if (i < DOSFLAVORS)
+            opts->flavor = i;
+          else if (memicmp(argp, "DR", 2) == 0)  /* undocumented alias */
             opts->flavor = OEM_OPENDOS;
-#ifdef WITHOEMCOMPATBS
-          else if (memicmp(argp, "PC", 2) == 0)
-            opts->flavor = OEM_PC;
-          else if (memicmp(argp, "MS", 2) == 0)
-            opts->flavor = OEM_MS;
-          else if (memicmp(argp, "W9", 2) == 0)
-            opts->flavor = OEM_W9x;
-          else if (memicmp(argp, "RX", 2) == 0)
-            opts->flavor = OEM_RX;
-          else if (memicmp(argp, "DE", 2) == 0) /* DELL */
-            opts->flavor = OEM_DRMK;
-#endif
-#ifdef METAKERN
-#endif
-#ifdef USE_FREELDR
-          else if (memicmp(argp, "FRL", 3) == 0)
-            opts->flavor = OEM_FLDR;
-#ifdef USE_NTLDR
-          else if (memicmp(argp, "NT", 2) == 0)
-            opts->flavor = OEM_NLDR;
-#endif
-#endif
-          else if (memicmp(argp, "FD", 2) == 0)
-            opts->flavor = OEM_FD;
           else
           {
             printf(msgBadOEM, pgm, argp);

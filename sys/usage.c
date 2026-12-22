@@ -72,28 +72,20 @@ void showHelpAndExit(void)
 /* List OEM options supported, I.e. known DOS flavors supported */
 void showOemHelpAndExit(void)
 {
+  int i;
   printf(
       "Usage: %s [source] drive: [bootsect] [{option}]\n"
       "  /OEM     : indicates boot sector, filenames, and load segment to use\n"
-      "             /OEM:FD       FreeDOS settings\n"
-      "             /OEM:EDR      Enhanced DR-DOS (DRBIO.SYS and DRDOS.SYS)\n"
-      "             /OEM:LEDRPACK Enhanced DR-DOS (EDRPACK.SYS, lDOS drload)\n"
-      "             /OEM:LEDR     Enhanced DR-DOS (EDRDOS.COM, lDOS iniload)\n"
-      "             /OEM:LMSPACK  OSS MS-DOS (LMSPACK.SYS, lDOS drload)\n"
-      "             /OEM:LMS      OSS MS-DOS (LMSDOS.COM, lDOS iniload)\n"
-      "             /OEM:OPENDOS  Caldera OpenDOS 7.01 (and Novell DOS 7),\n"
-      "                           DR-DOS 7.02 - 7.03, 7.01.01 - 7.01.06\n"
-#ifdef WITHOEMCOMPATBS
-      "             /OEM:PC       PC-DOS, DR DOS 5 - Novell DOS 7\n"
-      "             /OEM:MS       MS-DOS\n"
-      "             /OEM:W9x      MS Win9x DOS\n"
-      "             /OEM:Rx       RxDOS compatible settings\n"
-      "             /OEM:DELL     Dell Real Mode Kernel (DRMK) settings\n"
-#else
+      , pgm
+  );
+  for (i = 0; i < nDOSFlavors; i++)
+    if (msgDOS[i].option)
+      printf("             /OEM:%-8s %s\n", msgDOS[i].option, msgDOS[i].desc);
+  printf(
+#ifndef WITHOEMCOMPATBS
       " Note that PC/MS/... compatible settings not compiled in\n"
 #endif
       "\n  Default is /OEM[:AUTO], select DOS based on existing files\n"
-      , pgm
   );
   exit(1);
 }
