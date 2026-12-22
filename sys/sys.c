@@ -98,6 +98,10 @@ int main(int argc, char **argv)
   }
 #endif
 
+  /* on a fresh install (where we copied both kernel & shell) */
+  if (!opts.noDefCfgFile && opts.copyKernel && opts.copyShell && (opts.flavor < OEM_META))
+    createDefaultSystemConfigFiles(&opts);
+
   if (opts.verbose)
 	printf("\n");
   printf("System transferred.\n\n");

@@ -103,6 +103,10 @@ SOURCE=..\fdkrncfg.c
 # End Source File
 # Begin Source File
 
+SOURCE=..\cfgfiles.c
+# End Source File
+# Begin Source File
+
 SOURCE=..\initopts.c
 # End Source File
 # Begin Source File
