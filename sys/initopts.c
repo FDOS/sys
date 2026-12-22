@@ -271,12 +271,14 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
         char *msgBadOEM = "%s: unknown OEM qualifier %s\n";
         argp += 3;
         if (!*argp)
-            opts->flavor = OEM_AUTO;
+        {
+          opts->flavor = OEM_AUTO;
 
           /* allow /OEM HELP as undocument variation of /HELP OEM */
           if (((argno+1) < argc) && memicmp(argv[argno+1], "HELP", 4) == 0)
             showOemHelpAndExit();
 
+        }
         else if (*argp == ':')
         {
           int i;
