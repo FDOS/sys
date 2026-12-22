@@ -12,7 +12,7 @@
  **  use it only, if your programs are already debugged !!
  **/
 
-#ifndef _MSC_VER /* MSC has no brk/sbrk */
+#if !defined(_MSC_VER) && !defined(__DMC__) /* MSC has no brk/sbrk, DMC no brk */
 
 #include <stddef.h>
 #include <string.h>

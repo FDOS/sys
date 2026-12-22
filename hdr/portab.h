@@ -116,6 +116,17 @@ static unsigned short __inline getSS(void)
   asm mov ax, ss;
 }
 
+#elif defined(__DMC__)          /* Digital Mars C/C++ (also defines __SC__, __ZTC__) */
+
+#define I86
+#define CDECL   __cdecl
+#define VA_CDECL
+#define PASCAL  __pascal
+#define __int__(intno) __asm int intno
+#define disable() __asm cli
+#define enable() __asm sti
+#define halt() __asm hlt
+
 #elif defined(__WATCOMC__)      /* don't know a better way */
 
 #if defined(_M_I86)

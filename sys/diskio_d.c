@@ -263,7 +263,43 @@ int fat32readwrite(int DosDrive, void *diskReadPacket, unsigned intno);
 
 #else
 
-#ifndef __TURBOC__
+#if defined(__DMC__)
+
+int int2526readwrite(int DosDrive, void *diskReadPacket, unsigned intno)
+{
+  int ret;
+  __asm
+  {
+    push si
+    push di
+    push bp
+    mov al, byte ptr DosDrive
+    mov bx, diskReadPacket
+    mov cx, 0xffff
+    cmp word ptr intno, 0x25
+    jne do_write
+    int 0x25
+    jmp short done
+do_write:
+    int 0x26
+done:
+    sbb ax, ax          ; CF set on error: ax = -1, else 0
+    popf                ; drop the flags INT 25h/26h left on the stack
+    pop bp
+    pop di
+    pop si
+    mov ret, ax
+  }
+  return ret;
+}
+
+#define absread(DosDrive, foo, cx, diskReadPacket) \
+int2526readwrite(DosDrive, diskReadPacket, 0x25)
+
+#define abswrite(DosDrive, foo, cx, diskReadPacket) \
+int2526readwrite(DosDrive, diskReadPacket, 0x26)
+
+#elif !defined(__TURBOC__)
 
 int int2526readwrite(int DosDrive, void *diskReadPacket, unsigned intno)
 {
