@@ -156,6 +156,7 @@ typedef struct DOSBootFiles {
                          /* or offset to jump into kernel for oem compat bs */
   BOOL         stdbs;    /* use FD boot sector (T) or oem compat one (F) */
   LONG         minsize;  /* smallest dos file can be and be valid, 0=existance optional */
+  CONST char  *shell;    /* command interpreter file name, NULL for default, e.g. COMMAND.COM */
   CONST char  *keyword;  /* NULL, or text the end of the kernel file must contain */
 } DOSBootFiles;
 extern DOSBootFiles bootFiles[];
@@ -184,7 +185,7 @@ typedef struct SYSOptions {
   BYTE *bsFileOrig;             /* file name & path to save original bs when backing up */
   BYTE *altBSCode;              /* file name & path for external boot code file */
   BYTE *fnKernel;               /* optional override to source kernel filename (src only) */
-  BYTE *fnCmd;                  /* optional override to cmd interpreter filename (src & dest) */
+  BYTE *fnCmd;                  /* optional override to cmd interpreter filename (src & dst) */
   enum {AUTO=0,LBA,CHS} force;  /* optional force boot sector to only use LBA or CHS */
   BOOL verbose;                 /* show extra (DEBUG) output */
   int bsCount;                  /* how many sectors to read/write */

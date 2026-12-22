@@ -34,28 +34,28 @@ DOSBootFiles bootFiles[] = {
 #ifdef OEM_FILES
 OEM_FILES  /* should also define OEM_DESC used below */
 #endif
-  /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL },
-  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL },
-  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0, NULL },
-  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0, NULL },
-  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0, NULL },
-  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0, NULL },
-  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1, "IBMDOS  COM" },
+  /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL, NULL },
+  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL, NULL },
+  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL },
+  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0, NULL, NULL },
+  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL },
+  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0, NULL, NULL },
+  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1, NULL, "IBMDOS  COM" },
 #ifdef WITHOEMCOMPATBS
-  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138, NULL },
-  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240, NULL },
-  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0, NULL },
-  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1, NULL },
-  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1, NULL },
+  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138, NULL, NULL },
+  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240, NULL, NULL },
+  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0, NULL, NULL },
+  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1, "RXDOSCMD.EXE", NULL },
+  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1, NULL, NULL },
 #endif
 #ifdef METAKERN
-  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0, NULL },
+  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0, NULL, NULL },
 #endif
 #ifdef USE_FREELDR
-  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0, NULL },
+  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0, NULL, NULL },
 #ifdef USE_NTLDR
-  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0, NULL },
-  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0, NULL },
+  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0, NULL, NULL },
+  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0, NULL, NULL },
 #endif
 #endif
 };
@@ -171,16 +171,17 @@ unsigned getcurdrive(void);
    also use a differnt filename for kernel so not an issue.
    MS-DOS kernels have different name, so no conflict there either.
  */
-#define KEYWORD_AREA 8192L
+#define KEYWORD_AREA 8192
 
 /* TRUE if keyword is within the last KEYWORD_AREA bytes of file.  The file
    is read in pieces through copybuffer. */
 static BOOL fileEndHas(const char *file, const char *keyword)
 {
-  unsigned len, klen = strlen(keyword), i;
-  int fd, n, chunk;
+  unsigned klen = strlen(keyword), i;
+  int fd, chunk;
   int chunksize = (KEYWORD_AREA < COPY_SIZE)?KEYWORD_AREA:COPY_SIZE;
   int maxchunks = (KEYWORD_AREA / chunksize);
+  long len, n;
 
   if ((fd = open(file, O_RDONLY | O_BINARY)) < 0)
     return FALSE;
@@ -197,7 +198,7 @@ static BOOL fileEndHas(const char *file, const char *keyword)
     
     /* read in whole chunk, sized based on copybuffer */
     len = 0;
-    while ((len < chunksize) && (n = read(fd, copybuffer + len, chunksize - len)) > 0)
+    while ((len < chunksize) && (n = read(fd, copybuffer + len, (int)(chunksize - len))) > 0)
     {
       len += n;
     }
@@ -666,6 +667,8 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   if (!userloadaddr) opts->kernel.loadaddr = bootFiles[opts->flavor].loadaddr;
   opts->kernel.stdbs = bootFiles[opts->flavor].stdbs;
   opts->kernel.minsize = bootFiles[opts->flavor].minsize;
+  opts->kernel.shell = bootFiles[opts->flavor].shell;
+  if (!opts->kernel.shell) opts->kernel.shell = "COMMAND.COM";
 
 
   /* did user insist on always using BIOS provided drive # */
@@ -730,12 +733,15 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   if (opts->copyShell)
   {
     /* lastly check for command interpreter, 1st try source path, then try %COMSPEC% */
-    sprintf(srcFile, "%s%s", opts->srcDrive, (opts->fnCmd)?opts->fnCmd:"COMMAND.COM");
+    sprintf(srcFile, "%s%s", opts->srcDrive, (opts->fnCmd)?opts->fnCmd:opts->kernel.shell);
     if (stat(srcFile, &fstatbuf))  /* if !exists() */
     {
       char *comspec = getenv("COMSPEC");
-      /* don't use comspec if shell filename specified, comspec env var not found, or file pointed to not exists */
-      if (opts->fnCmd || (comspec == NULL) || stat(comspec, &fstatbuf))
+      /* don't use comspec if shell filename to use specified as option, 
+         the DOS [RxDOS] requires specific filename instead of %COMSPEC%,
+         %COMSPEC% environment variable is not found, or file pointed to doesn't exist */
+      if (opts->fnCmd || bootFiles[opts->flavor].shell ||
+          (comspec == NULL) || stat(comspec, &fstatbuf))
       {
         printf("%s: failed to find command interpreter (shell) file %s\n", pgm, srcFile);
         exit(1);

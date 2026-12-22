@@ -82,7 +82,7 @@ int main(int argc, char **argv)
 		printf("Copying shell (command interpreter)...\n");
   
     /* full source path+name including possible use of COMSPEC determined during initOptions processing */
-    if (!copy(&opts, opts.fnCmd, opts.dstDrive, "COMMAND.COM"))
+    if (!copy(&opts, opts.fnCmd, opts.dstDrive, opts.kernel.shell))
     {
       printf("\n%s: failed to copy command interpreter (shell) file %s\n", pgm, opts.fnCmd);
       exit(1);
