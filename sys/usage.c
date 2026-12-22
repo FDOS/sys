@@ -28,10 +28,19 @@
 
 #include "sys.h"
 
+/* display program name, version and build date */
+void showVersion(int flavor)
+{
+  printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
+  /* print long description of system installing (skip if -1 for unknown or don't show) */
+  if (flavor >= 0)
+    printf("%s\n", msgDOS[flavor].desc);
+}
 
 /* display how to use and basic help information */
 void showHelpAndExit(void)
 {
+  showVersion(-1);
   printf(
       "Usage: %s [source] drive: [bootsect] [{option}]\n"
       "  source   = A:,B:,C:\\DOS\\,etc., or current directory if not given\n"
@@ -55,6 +64,7 @@ void showHelpAndExit(void)
       "             /FORCE:BSDRV use boot drive # set in bootsector\n"
       "             /FORCE:BIOSDRV use boot drive # provided by BIOS\n"
       "  /NOBAKBS : skips copying boot sector to backup bs, FAT32 only else ignored\n"
+      "  /VERSION : display version and exit\n"
       "  /HELP    : display this usage screen and exit\n"
 #ifdef FDCONFIG
       "Usage: %s CONFIG /HELP\n"
@@ -73,9 +83,10 @@ void showHelpAndExit(void)
 void showOemHelpAndExit(void)
 {
   int i;
+  showVersion(-1);
   printf(
       "Usage: %s [source] drive: [bootsect] [{option}]\n"
-      "  /OEM     : indicates boot sector, filenames, and load segment to use\n"
+      "  /OEM    : indicates boot sector, filenames, and load segment to use\n"
       , pgm
   );
   for (i = 0; i < nDOSFlavors; i++)

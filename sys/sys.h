@@ -195,6 +195,8 @@ typedef struct SYSOptions {
   UCOUNT rootDirSectors;        /* when booting with OEM boot logic with boot files in 1st entries */
 } SYSOptions;
 
+/* display program name, version and build date */
+void showVersion(int flavor);
 /* display how to use and basic help information */
 void showHelpAndExit(void);
 /* List OEM options supported, I.e. known DOS flavors supported */
@@ -221,5 +223,44 @@ extern BYTE copybuffer[COPY_SIZE];  /* copy.c's buffer, also used by putboot.c *
 
 /* adds basic entry to boot manager configuration file */
 BOOL writeBootLoaderEntry(SYSOptions *opts);
+
+
+/* associate friendly name with index into bootFiles array */
+#define OEM_AUTO (-1) /* attempt to guess DOS on source drive */
+#ifdef OEM_FILES
+#define MSG_BASE   1
+#define OEM_CUSTOM 0
+#else
+#define MSG_BASE   0
+#endif
+#define OEM_FD       (MSG_BASE+0)  /* standard FreeDOS mode */
+#define OEM_EDR      (MSG_BASE+1)  /* DRBIO, DRDOS version of EDR kernel  */
+#define OEM_LEDRPACK (MSG_BASE+2)  /* lDOS drload version of EDR kernel */
+#define OEM_LEDR     (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
+#define OEM_LMSPACK  (MSG_BASE+4)  /* lDOS drload version of MS-DOS kernel */
+#define OEM_LMS      (MSG_BASE+5)  /* lDOS iniload version of MS-DOS kernel */
+#define OEM_OPENDOS  (MSG_BASE+6)  /* IBMBIOS, IBMDOS named DR-DOS versions */
+#ifdef WITHOEMCOMPATBS
+#define OEM_PC       (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
+#define OEM_MS       (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
+#define OEM_W9x      (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
+#define OEM_RX       (MSG_BASE+10) /* use PC-DOS compatible BS with RxDOS names */
+#define OEM_DRMK     (MSG_BASE+11) /* use PC-DOS compatible BS with Dell Real Mode Kernel names */
+#define OEM_META     (MSG_BASE+12)
+#else
+#define OEM_META     (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
+#endif
+#ifdef USE_FREELDR
+#ifdef METAKERN
+#define OEM_FLDR     (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
+#else
+#define OEM_FLDR     (OEM_META+0)
+#endif
+#ifdef USE_NTLDR
+#define OEM_NLDR     (OEM_FLDR+1)  /* use NTLoader - MS Windows NT 3,4,5 mode */
+#define OEM_NMGR     (OEM_FLDR+2)  /* use BootManager - MS Windows NT 6,7 mode */
+#endif
+#endif
+
 
 #endif /* _SYS_H_ */

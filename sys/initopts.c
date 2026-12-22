@@ -61,43 +61,6 @@ OEM_FILES  /* should also define OEM_DESC used below */
 };
 #define DOSFLAVORS (sizeof(bootFiles) / sizeof(*bootFiles))
 
-/* associate friendly name with index into bootFiles array */
-#define OEM_AUTO (-1) /* attempt to guess DOS on source drive */
-#ifdef OEM_FILES
-#define MSG_BASE   1
-#define OEM_CUSTOM 0
-#else
-#define MSG_BASE   0
-#endif
-#define OEM_FD       (MSG_BASE+0)  /* standard FreeDOS mode */
-#define OEM_EDR      (MSG_BASE+1)  /* DRBIO, DRDOS version of EDR kernel  */
-#define OEM_LEDRPACK (MSG_BASE+2)  /* lDOS drload version of EDR kernel */
-#define OEM_LEDR     (MSG_BASE+3)  /* lDOS iniload version of EDR kernel */
-#define OEM_LMSPACK  (MSG_BASE+4)  /* lDOS drload version of MS-DOS kernel */
-#define OEM_LMS      (MSG_BASE+5)  /* lDOS iniload version of MS-DOS kernel */
-#define OEM_OPENDOS  (MSG_BASE+6)  /* IBMBIOS, IBMDOS named DR-DOS versions */
-#ifdef WITHOEMCOMPATBS
-#define OEM_PC       (MSG_BASE+7)  /* use PC-DOS compatible boot sector and names */ 
-#define OEM_MS       (MSG_BASE+8)  /* use PC-DOS compatible BS with MS names */
-#define OEM_W9x      (MSG_BASE+9)  /* use PC-DOS compatible BS with MS names */
-#define OEM_RX       (MSG_BASE+10) /* use PC-DOS compatible BS with RxDOS names */
-#define OEM_DRMK     (MSG_BASE+11) /* use PC-DOS compatible BS with Dell Real Mode Kernel names */
-#define OEM_META     (MSG_BASE+12)
-#else
-#define OEM_META     (MSG_BASE+7)  /* use FreeDOS boot sector for METAKERN */
-#endif
-#ifdef USE_FREELDR
-#ifdef METAKERN
-#define OEM_FLDR     (OEM_META+1)  /* use FreeLoader - Reactos compatible mode */
-#else
-#define OEM_FLDR     (OEM_META+0)
-#endif
-#ifdef USE_NTLDR
-#define OEM_NLDR     (OEM_FLDR+1)  /* use NTLoader - MS Windows NT 3,4,5 mode */
-#define OEM_NMGR     (OEM_FLDR+2)  /* use BootManager - MS Windows NT 6,7 mode */
-#endif
-#endif
-
 /* struct for /OEM: argument, option name, # of chars in name to match, and description */
 DOSFlavorMsg msgDOS[DOSFLAVORS] = {  /* order should match above items */
 #ifdef OEM_FILES
@@ -268,6 +231,12 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
           /* else bad option so fall through to standard usage help */
         }
         showHelpAndExit();
+      }
+      /* show version and exit */
+      else if (memicmp(argp, "VERSION", 7) == 0)
+      {
+        showVersion(opts->flavor);
+        exit(0);
       }
       /* enable extra (DEBUG) output, enable with /VERBOSE or short form /V */
       else if ((memicmp(argp, "VERBOSE", 7) == 0) || (memicmp(argp, "V", 2 /* match exactly V */) == 0))

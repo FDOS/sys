@@ -46,11 +46,8 @@ int main(int argc, char **argv)
   initOptions(argc, argv, &opts);
 
   if (opts.verbose) {
-    printf(SYS_NAME " System Installer " SYS_VERSION ", " __DATE__ "\n");
-    /* print long description of system installing, or blank line for FreeDOS */
-    /* if (opts.flavor != OEM_FD) */
-    if ( (*(const unsigned short *)(msgDOS[opts.flavor].option)) != ('D' << 8 | 'F'))
-      printf("%s\n", msgDOS[opts.flavor].desc);
+    /* include long description of system installing if not FreeDOS mode */
+    showVersion((opts.flavor != OEM_FD)?opts.flavor:-1);
   }
 
   if (opts.copyKernel)
