@@ -24,5 +24,5 @@
 #define SYS_NAME "DOS (Extended)"
 /* Optional, files and settings for default kernel */
 #if 0 /* comment nesting is not an error! */
-#define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL },
+#define OEM_FILES      { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL, NULL, NULL },
 #endif
