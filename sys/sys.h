@@ -150,14 +150,15 @@ typedef enum {NONE=0, USEBTMGR=1, SYSLINUX=2, FREELDR=3, NTLDR=4, GRUB=5, GRUB2=
    boot sector (optionally included).
 */
 typedef struct DOSBootFiles {
-  const char * kernel;   /* filename boot sector loads and chains to */
-  const char * dos;      /* optional secondary file for OS */
-  WORD         loadaddr; /* segment kernel file expects to start at for stdbs */
-                         /* or offset to jump into kernel for oem compat bs */
-  BOOL         stdbs;    /* use FD boot sector (T) or oem compat one (F) */
-  LONG         minsize;  /* smallest dos file can be and be valid, 0=existance optional */
-  CONST char  *shell;    /* command interpreter file name, NULL for default, e.g. COMMAND.COM */
-  CONST char  *keyword;  /* NULL, or text the end of the kernel file must contain */
+  const char * kernel;     /* filename boot sector loads and chains to */
+  const char * dos;        /* optional secondary file for OS */
+  WORD         loadaddr;   /* segment kernel file expects to start at for stdbs */
+                           /* or offset to jump into kernel for oem compat bs */
+  BOOL         stdbs;      /* use FD boot sector (T) or oem compat one (F) */
+  LONG         minsize;    /* smallest dos file can be and be valid, 0=existance optional */
+  CONST char  *shell;      /* command interpreter file name, NULL for default, e.g. COMMAND.COM */
+  CONST char  *keyword;    /* NULL, or text the end of the kernel file must contain */
+  CONST char  *altCfgFile; /* NULL, or file the kernel reads instead of CONFIG.SYS */
 } DOSBootFiles;
 extern DOSBootFiles bootFiles[];
 
@@ -179,6 +180,7 @@ typedef struct SYSOptions {
   BOOL skipBakBSCopy;           /* true to not copy boot sector to backup boot sector */
   BOOL copyKernel;              /* true to copy kernel files */
   BOOL copyShell;               /* true to copy command interpreter */
+  BOOL noDefCfgFile;            /* true to skip creating default CONFIG.SYS if needed */
   BOOL writeBS;                 /* true to write boot sector to drive/partition LBA 0 */
   BtMgr addToBtMgr;             /* add entry to existing boot manager */
   BYTE *bsFile;                 /* file name & path to save bs to when saving to file */
@@ -188,8 +190,7 @@ typedef struct SYSOptions {
   BYTE *fnCmd;                  /* optional override to cmd interpreter filename (src & dst) */
   enum {AUTO=0,LBA,CHS} force;  /* optional force boot sector to only use LBA or CHS */
   BOOL verbose;                 /* show extra (DEBUG) output */
-  int bsCount;                  /* how many sectors to read/write */
-  
+  int bsCount;                  /* how many sectors to read/write */  
   FileSystem fs;                /* current file system, set based on existing BPB not user option */
   ULONG rootSector;             /* obtained from existing BPB, used for updating root directory */
   UCOUNT rootDirSectors;        /* when booting with OEM boot logic with boot files in 1st entries */
@@ -220,6 +221,9 @@ void dumpBS(SYSOptions *opts);
 BOOL copy(SYSOptions *opts, const BYTE *source, COUNT drive, const BYTE * filename);
 #define COPY_SIZE       0x4000
 extern BYTE copybuffer[COPY_SIZE];  /* copy.c's buffer, also used by putboot.c */
+
+/* creates default CONFIG.SYS unless a system configuration file exists */
+void createDefaultSystemConfigFiles(SYSOptions *opts);
 
 /* adds basic entry to boot manager configuration file */
 BOOL writeBootLoaderEntry(SYSOptions *opts);

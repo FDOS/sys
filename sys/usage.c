@@ -64,6 +64,7 @@ void showHelpAndExit(void)
       "             /FORCE:BSDRV use boot drive # set in bootsector\n"
       "             /FORCE:BIOSDRV use boot drive # provided by BIOS\n"
       "  /NOBAKBS : skips copying boot sector to backup bs, FAT32 only else ignored\n"
+      "  /NODEFCFG: skips creating default CONFIG.SYS if one doesn't exist\n"
       "  /VERSION : display version and exit\n"
       "  /HELP    : display this usage screen and exit\n"
 #ifdef FDCONFIG

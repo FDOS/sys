@@ -168,7 +168,7 @@ group stage
 end
 
 # ---- sys.com ------------------------------------------------------------
-set SYS_SRC $(STAGE)/sys.c $(STAGE)/usage.c $(STAGE)/initopts.c $(STAGE)/putboot.c $(STAGE)/copy.c $(STAGE)/diskio_d.c $(STAGE)/prf.c $(STAGE)/getenv.c $(STAGE)/talloc.c
+set SYS_SRC $(STAGE)/sys.c $(STAGE)/usage.c $(STAGE)/initopts.c $(STAGE)/cfgfiles.c $(STAGE)/putboot.c $(STAGE)/copy.c $(STAGE)/diskio_d.c $(STAGE)/prf.c $(STAGE)/getenv.c $(STAGE)/talloc.c
 if SYS_FDCONFIG = 1
     set SYS_SRC $(SYS_SRC) $(STAGE)/fdkrncfg.c
 endif

@@ -34,28 +34,28 @@ DOSBootFiles bootFiles[] = {
 #ifdef OEM_FILES
 OEM_FILES  /* should also define OEM_DESC used below */
 #endif
-  /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL, NULL },
-  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL, NULL },
-  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL },
-  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0, NULL, NULL },
-  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL },
-  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0, NULL, NULL },
-  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1, NULL, "IBMDOS  COM" },
+  /* FreeDOS */    { "KERNEL.SYS", NULL, 0x60/*:0*/, 1, 0, NULL, NULL, "FDCONFIG.SYS" },
+  /* EDR-DOS  */   { "DRBIO.SYS", "DRDOS.SYS", 0x70, 1, 1, NULL, NULL, "DCONFIG.SYS" },
+  /* EDR-DOS  */   { "EDRPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL, "DCONFIG.SYS" },
+  /* EDR-DOS  */   { "EDRDOS.COM", NULL, 0x60, 1, 0, NULL, NULL, "DCONFIG.SYS" },
+  /* OSS MS-DOS */ { "LMSPACK.SYS", NULL, 0x60, 1, 0, NULL, NULL, NULL },
+  /* OSS MS-DOS */ { "LMSDOS.COM", NULL, 0x60, 1, 0, NULL, NULL, NULL },
+  /* OpenDOS */    { "IBMBIO.COM", "IBMDOS.COM", 0x70, 1, 1, NULL, "IBMDOS  COM", "DCONFIG.SYS" },
 #ifdef WITHOEMCOMPATBS
-  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138, NULL, NULL },
-  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240, NULL, NULL },
-  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0, NULL, NULL },
-  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1, "RXDOSCMD.EXE", NULL },
-  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1, NULL, NULL },
+  /* PC-DOS  */    { "IBMBIO.COM", "IBMDOS.COM", /*0x70:*/0x0, 0, 6138, NULL, NULL, NULL },
+  /* MS-DOS  */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0, 0, 10240, NULL, NULL, NULL },
+  /* W9x-DOS */    { "IO.SYS", "MSDOS.SYS", /*0x70:*/0x0200, 0, 0, NULL, NULL, NULL },
+  /* Rx-DOS  */    { "RXDOSBIO.SYS", "RXDOS.SYS", /*0x70:*/0x0, 0, 1, "RXDOSCMD.EXE", NULL, NULL },
+  /* DRMK    */    { "DELLBIO.BIN", "DELLRMK.BIN", /*0x70:*/0x0, 0, 1, NULL, NULL, NULL },
 #endif
 #ifdef METAKERN
-  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0, NULL, NULL },
+  /* METAKERN*/    { "METAKERN.SYS", "KERNEL.SYS", 0x60/*:0*/, 1, 0, NULL, NULL, NULL },
 #endif
 #ifdef USE_FREELDR
-  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0, NULL, NULL },
+  /* ReactOS */    { "FREELDR.SYS", "FREELDR.INI", /*0x0800:*/0x0, 1, 0, NULL, NULL, NULL },
 #ifdef USE_NTLDR
-  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0, NULL, NULL },
-  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0, NULL, NULL },
+  /* NTLdr   */    { "NTLDR", "BOOT.INI", /*0x70:*/0x0, 0, 0, NULL, NULL, NULL },
+  /* NTBtMgr */    { "BOOTMGR", NULL, /*0x70:*/0x0, 0, 0, NULL, NULL, NULL },
 #endif
 #endif
 };
@@ -259,6 +259,11 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
       {
         opts->copyKernel = 1;
         opts->copyShell = 0;
+      }
+      /* don't create a default CONFIG.SYS if it doesn't exist */
+      else if (memicmp(argp, "NODEFC", 6) == 0) /* /NODEFCFG or /NODEFCONFIG */
+      {
+        opts->noDefCfgFile = 1;
       }
       /* indicates compatibility mode, fs, filenames, and load segment to use */
       else if (memicmp(argp, "OEM", 3) == 0)
@@ -638,6 +643,7 @@ void initOptions(int argc, char *argv[], SYSOptions *opts)
   opts->kernel.minsize = bootFiles[opts->flavor].minsize;
   opts->kernel.shell = bootFiles[opts->flavor].shell;
   if (!opts->kernel.shell) opts->kernel.shell = "COMMAND.COM";
+  opts->kernel.altCfgFile = bootFiles[opts->flavor].altCfgFile;
 
 
   /* did user insist on always using BIOS provided drive # */
