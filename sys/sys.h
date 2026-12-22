@@ -159,7 +159,14 @@ typedef struct DOSBootFiles {
   CONST char  *keyword;  /* NULL, or text the end of the kernel file must contain */
 } DOSBootFiles;
 extern DOSBootFiles bootFiles[];
-extern CONST char * msgDOS[];
+
+typedef struct DOSFlavorMsg {
+  CONST char *option;    /* name after /OEM:, NULL if not shown/no explicit option */
+  int         match;     /* how many characters of option must match */
+  CONST char *desc;      /* DOS name(s) shown by help and usage output */
+} DOSFlavorMsg;
+extern DOSFlavorMsg msgDOS[];
+extern CONST int nDOSFlavors;  /* entries in bootFiles and msgDOS */
 
 typedef struct SYSOptions {
   BYTE srcDrive[SYS_MAXPATH];   /* source drive:[path], root assumed if no path */
