@@ -45,9 +45,6 @@
 #ifdef WITHNTFS
 #include "ntfs.h"
 #endif
-#ifdef USE_FREELDR
-#include "freeldr.h"
-#endif
 
 
 #define SEC_SIZE        512
