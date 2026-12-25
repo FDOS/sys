@@ -128,7 +128,7 @@ void setDTA(UBYTE FAR *dta);  /* in diskio_d.c */
 #include <io.h>
 
 
-extern BYTE pgm[]; // = "SYS";
+extern BYTE pgm[]; /* = "SYS"; */
 
 
 #ifdef FDCONFIG

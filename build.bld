@@ -45,6 +45,7 @@ endif
 option CONFIG default $(CONFIG_DEFAULT)  values fd std edr svardos big oem  help configuration, sys/config.<CONFIG> as config.h: fd (minimal, the kernel's), std (standard, default), edr or svardos (minimal, no SYS CONFIG), big (everything), oem
 option OEM default 0  values 0 1  help 1: add the OEM DOS boot sectors (-DWITHOEMCOMPATBS) to a configuration without them (fd, edr)
 option UPX default 0  values 0 1  help 1: compress the delivered sys.com (upx --8086 --best)
+option WIN32 default 0  values 0 1  help 1: the Win32 console sys.exe (diskio_w.c), e.g. CC=msvc WIN32=1
 set SYSCFG $(CONFIG)
 if $(CONFIG) = svardos
     set SYSCFG edr
@@ -96,6 +97,13 @@ project FreeDOS-SYS
         endif
     end
 
+    # WIN32=1: sys.exe, a Win32 console program
+    variant win32
+        optimize       size
+        warnings       all
+        mapfile        on
+    end
+
     # bin2c runs on the build host
     variant host
         toolchain    host
@@ -130,12 +138,12 @@ instantiate boot_sector boot_fat12com  SYM=fat12com  ASM=boot      DEF=ISFAT12
 instantiate boot_sector boot_fat16com  SYM=fat16com  ASM=boot      DEF=ISFAT16
 instantiate boot_sector boot_fat32chs  SYM=fat32chs  ASM=boot32    DEF=
 instantiate boot_sector boot_fat32lba  SYM=fat32lba  ASM=boot32lb  DEF=
+# OEM support (WITHOEMCOMPATBS)
 instantiate boot_sector boot_oemfat12  SYM=oemfat12  ASM=oemboot   DEF=ISFAT12
 instantiate boot_sector boot_oemfat16  SYM=oemfat16  ASM=oemboot   DEF=ISFAT16
-# NTFS (WITHNTFS) and FreeLDR (USE_FREELDR): placeholder sectors for now,
-# so that the configurations that include ntfs.h / freeldr.h build
+# NTFS (WITHNTFS) and exFAT (WITHEXFAT)
 instantiate boot_sector boot_ntfs      SYM=ntfs      ASM=ntfs      DEF=
-instantiate boot_sector boot_freeldr   SYM=freeldr   ASM=freeldr   DEF=
+instantiate boot_sector boot_exfat     SYM=exfat     ASM=exfat     DEF=
 instantiate boot_header fat12com_h  SYM=fat12com
 instantiate boot_header fat16com_h  SYM=fat16com
 instantiate boot_header fat32chs_h  SYM=fat32chs
@@ -143,13 +151,13 @@ instantiate boot_header fat32lba_h  SYM=fat32lba
 instantiate boot_header oemfat12_h  SYM=oemfat12
 instantiate boot_header oemfat16_h  SYM=oemfat16
 instantiate boot_header ntfs_h      SYM=ntfs
-instantiate boot_header freeldr_h   SYM=freeldr
+instantiate boot_header exfat_h     SYM=exfat
 
 group boot
-    depends boot_fat12com boot_fat16com boot_fat32chs boot_fat32lba boot_oemfat12 boot_oemfat16 boot_ntfs boot_freeldr
+    depends boot_fat12com boot_fat16com boot_fat32chs boot_fat32lba boot_oemfat12 boot_oemfat16 boot_ntfs boot_exfat
 end
 group boot_headers
-    depends fat12com_h fat16com_h fat32chs_h fat32lba_h oemfat12_h oemfat16_h ntfs_h freeldr_h
+    depends fat12com_h fat16com_h fat32chs_h fat32lba_h oemfat12_h oemfat16_h ntfs_h exfat_h
 end
 
 # ---- the configuration: sys/ staged with config.<CONFIG> as config.h ----
@@ -168,7 +176,18 @@ group stage
 end
 
 # ---- sys.com ------------------------------------------------------------
-set SYS_SRC $(STAGE)/sys.c $(STAGE)/usage.c $(STAGE)/initopts.c $(STAGE)/cfgfiles.c $(STAGE)/putboot.c $(STAGE)/copy.c $(STAGE)/diskio_d.c $(STAGE)/prf.c $(STAGE)/getenv.c $(STAGE)/talloc.c
+set SYS_SRC $(STAGE)/sys.c $(STAGE)/usage.c $(STAGE)/initopts.c $(STAGE)/cfgfiles.c $(STAGE)/putboot.c $(STAGE)/copy.c
+# Win32: diskio_w.c and the C library's printf, getenv and malloc;
+# DOS: diskio_d.c and the small ones in prf.c, getenv.c and talloc.c
+if WIN32 = 1
+    set SYS_SRC $(SYS_SRC) $(STAGE)/diskio_w.c
+    set SYS_VARIANT win32
+    set SYS_OUT sys.exe
+else
+    set SYS_SRC $(SYS_SRC) $(STAGE)/diskio_d.c $(STAGE)/prf.c $(STAGE)/getenv.c $(STAGE)/talloc.c
+    set SYS_VARIANT tiny
+    set SYS_OUT sys.com
+endif
 if SYS_FDCONFIG = 1
     set SYS_SRC $(SYS_SRC) $(STAGE)/fdkrncfg.c
 endif
@@ -177,7 +196,12 @@ if SYS_BOOTMGR = 1
 endif
 
 executable sys
-    variant     tiny
+    variant     $(SYS_VARIANT)
+    if WIN32 = 1
+        platform  WIN32
+        # diskio_w.c shows its errors with MessageBox
+        libraries user32.lib
+    endif
     depends     boot_headers stage
     source      [$(SYS_SRC)]
     include_dir [$(STAGE) $(GEN) hdr]
@@ -193,7 +217,7 @@ executable sys
     elseif family $(CC) = turboc
         define FORSYS
     endif
-    output      sys.com
+    output      $(SYS_OUT)
     out_dir     bin
 end
 
@@ -204,9 +228,9 @@ template command pack
     run      upx --8086 --best -q -f -o $(OUT) $(IN)
 end
 if MINIMAL = 1
-    set SYS_DEST ../$(BINDIR)/sys.com
+    set SYS_DEST ../$(BINDIR)/$(SYS_OUT)
 else
-    set SYS_DEST $(BUILDDIR)/dist/sys.com
+    set SYS_DEST $(BUILDDIR)/dist/$(SYS_OUT)
 endif
 product sys_dist
     from     sys

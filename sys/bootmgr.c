@@ -44,6 +44,11 @@
 #ifdef _WIN32
 typedef unsigned long FileAttributes;
 #else
+#if defined(__TURBOC__) && (__TURBOC__ < 0x400)
+/* Turbo C 2.01 and Turbo C++ 1.01 lack _dos_getfileattr/_dos_setfileattr */
+#define _dos_getfileattr(f, a) ((*(a) = _chmod((f), 0)) == (unsigned)-1 && (*(a) = 0) != 0)
+#define _dos_setfileattr(f, a) _chmod((f), 1, (a))
+#endif
 typedef unsigned FileAttributes;
 static unsigned GetFileAttributes(const char *filename)
 {
@@ -82,7 +87,7 @@ BOOL writeConfigSection(const char *fname, const char *configText)
 static BOOL exists(const char *fname)
 {
   struct stat statbuf;
-  return (stat(fname, &statbuf)==0?TRUE:FALSE);
+  return (stat((char *)fname, &statbuf)==0?TRUE:FALSE); /* cast away constness for compatibility, call should not modify fname */
 }
 
 /* attempts to determine if file exists
